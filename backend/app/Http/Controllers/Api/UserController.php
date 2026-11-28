@@ -4,30 +4,34 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\UserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
+    protected UserService $userService;
+
+    public function __construct(UserService $userService)
+    {
+        $this->userService = $userService;
+    }
+
     /**
-     * List users (supports filtering by role and status).
+     * Danh sách tài khoản (hỗ trợ lọc theo vai trò, chi nhánh, trạng thái và tìm kiếm).
+     * Tương ứng với layDanhSachTaiKhoan() trong Note.
      */
     public function index(Request $request): JsonResponse
     {
-        $users = User::with('branch')
-            ->when($request->query('role'), function ($q, $role) {
-                $q->where('role', $role);
-            })
-            ->when($request->query('status'), function ($q, $status) {
-                $q->where('status', $status);
-            })
-            ->when($request->query('branch_id'), function ($q, $branchId) {
-                $q->where('branch_id', $branchId);
-            })
-            ->orderBy('id')
-            ->paginate($request->query('per_page', 20));
+        $filters = [
+            'role' => $request->query('role'),
+            'status' => $request->query('status'),
+            'branch_id' => $request->query('branch_id'),
+            'search' => $request->query('search'),
+        ];
+
+        $users = $this->userService->layDanhSach($filters, (int) $request->query('per_page', 20));
 
         return response()->json([
             'code' => 'SUCCESS',
@@ -35,8 +39,14 @@ class UserController extends Controller
         ]);
     }
 
+    public function layDanhSach(Request $request): JsonResponse
+    {
+        return $this->index($request);
+    }
+
     /**
-     * Create a new user (Chain Manager only).
+     * Tạo tài khoản Chủ chi nhánh mới (UC-11).
+     * Tương ứng với taoTaiKhoan() / xacNhanLuuTaiKhoan() trong Note.
      */
     public function store(Request $request): JsonResponse
     {
@@ -55,26 +65,23 @@ class UserController extends Controller
             'status' => ['required', Rule::in(['ACTIVE', 'LOCKED'])],
         ]);
 
-        $user = User::create([
-            'username' => $validated['username'],
-            'password_hash' => Hash::make($validated['password']),
-            'full_name' => $validated['full_name'],
-            'email' => $validated['email'] ?? null,
-            'phone' => $validated['phone'] ?? null,
-            'role' => $validated['role'],
-            'branch_id' => $validated['role'] === 'BRANCH_OWNER' ? $validated['branch_id'] : null,
-            'status' => $validated['status'],
-        ]);
+        $user = $this->userService->taoMoi($validated);
 
         return response()->json([
             'code' => 'SUCCESS',
             'message' => 'Tạo tài khoản thành công.',
-            'data' => $user->load('branch'),
+            'data' => $user,
         ], 201);
     }
 
+    public function taoTaiKhoan(Request $request): JsonResponse
+    {
+        return $this->store($request);
+    }
+
     /**
-     * Update user details.
+     * Cập nhật thông tin tài khoản (UC-12).
+     * Tương ứng với capNhatTaiKhoan() / XacNhanluuDuLieu() trong Note.
      */
     public function update(Request $request, int $id): JsonResponse
     {
@@ -88,42 +95,45 @@ class UserController extends Controller
             'password' => ['sometimes', 'nullable', 'string', 'min:6'],
         ]);
 
-        if (! empty($validated['password'])) {
-            $validated['password_hash'] = Hash::make($validated['password']);
-            unset($validated['password']);
-        }
-
-        $user->update($validated);
+        $updated = $this->userService->capNhat($id, $validated);
 
         return response()->json([
             'code' => 'SUCCESS',
             'message' => 'Cập nhật tài khoản thành công.',
-            'data' => $user->fresh('branch'),
+            'data' => $updated,
         ]);
     }
 
+    public function capNhatTaiKhoan(Request $request, int $id): JsonResponse
+    {
+        return $this->update($request, $id);
+    }
+
     /**
-     * Update user status (lock/unlock - Soft delete/status toggle).
+     * Khóa / Mở khóa tài khoản (UC-13).
+     * Tương ứng với doiTrangThaiTaiKhoan() / capNhatTrangThai() trong Note.
      */
     public function updateStatus(Request $request, int $id): JsonResponse
     {
-        $user = User::findOrFail($id);
-
         $validated = $request->validate([
             'status' => ['required', Rule::in(['ACTIVE', 'LOCKED'])],
         ]);
 
-        $user->update(['status' => $validated['status']]);
+        $updated = $this->userService->doiTrangThai($id, $validated['status']);
 
-        // If locked, revoke active tokens
-        if ($validated['status'] === 'LOCKED') {
-            $user->tokens()->delete();
-        }
+        $msg = $validated['status'] === 'LOCKED'
+            ? 'Đã khóa tài khoản thành công.'
+            : 'Đã mở khóa tài khoản thành công.';
 
         return response()->json([
             'code' => 'SUCCESS',
-            'message' => 'Cập nhật trạng thái tài khoản thành công.',
-            'data' => $user->fresh('branch'),
+            'message' => $msg,
+            'data' => $updated,
         ]);
+    }
+
+    public function doiTrangThai(Request $request, int $id): JsonResponse
+    {
+        return $this->updateStatus($request, $id);
     }
 }

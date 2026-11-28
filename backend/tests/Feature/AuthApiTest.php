@@ -56,6 +56,19 @@ class AuthApiTest extends TestCase
             ]);
     }
 
+    public function test_locked_user_cannot_login(): void
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'username' => 'chinhanh4_khoa', // Account has status = 'LOCKED' in seeder
+            'password' => '123456',
+        ]);
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'code' => 'ACCOUNT_LOCKED',
+            ]);
+    }
+
     public function test_authenticated_user_can_fetch_profile(): void
     {
         $user = User::where('username', 'quanly')->first();

@@ -39,6 +39,14 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(rootDir, 'index.html'),
+          login: path.resolve(rootDir, 'login.html'),
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(rootDir, 'src'),

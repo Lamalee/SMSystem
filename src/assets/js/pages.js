@@ -3187,27 +3187,52 @@
   }
 
   // =========================================================================
-  // 17. QUẢN LÝ TÀI KHOẢN CHỦ CHI NHÁNH (Search + Filter + Pagination)
+  // =========================================================================
+  // 17. QUẢN LÝ TÀI KHOẢN CHỦ CHI NHÁNH (UC-11, UC-12, UC-13)
+  // Kết nối trực tiếp Backend API Laravel & MySQL
   // =========================================================================
   function renderChainUsersPage(ctx) {
     var state = { page: 1, search: '', branchId: '', status: '' };
+    var branchesList = D.branches || [];
+    var ownersList = [];
 
-    var branchFilterOpts = '<option value="">Tất cả chi nhánh</option>' +
-      D.branches.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
+    // Helper gọi API có gắn Bearer Token
+    async function apiCall(endpoint, method, body) {
+      var token = App.getApiToken();
+      var headers = {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+      };
+      if (token) {
+        headers['Authorization'] = 'Bearer ' + token;
+      }
+      var res = await fetch(App.API_BASE_URL + endpoint, {
+        method: method || 'GET',
+        headers: headers,
+        body: body ? JSON.stringify(body) : undefined
+      });
+      var json = await res.json().catch(function () { return null; });
+      if (!res.ok) {
+        var err = new Error((json && json.message) || 'Có lỗi xảy ra khi gọi API.');
+        err.details = json && json.details;
+        throw err;
+      }
+      return json;
+    }
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div><h2>Quản lý tài khoản Chủ chi nhánh</h2><p>Cấp mới, chỉnh sửa chi nhánh phụ trách hoặc khóa/mở khóa tài khoản đăng nhập của các chủ chi nhánh.</p></div>' +
+        '<div><h2>Quản lý tài khoản Chủ chi nhánh</h2><p>Cấp mới, cập nhật chi nhánh phụ trách và khóa/mở khóa tài khoản đăng nhập trực tiếp từ hệ thống.</p></div>' +
         '<button type="button" class="btn btn-primary" id="user-create-btn">Tạo tài khoản mới</button>' +
       '</div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="usr-search">Tìm kiếm</label><input type="text" class="form-control" id="usr-search" placeholder="Họ tên, tên đăng nhập hoặc liên hệ..."></div>' +
-        '<div class="form-group"><label class="form-label" for="usr-branch">Chi nhánh</label><select class="form-control" id="usr-branch">' + branchFilterOpts + '</select></div>' +
+        '<div class="form-group grow"><label class="form-label" for="usr-search">Tìm kiếm</label><input type="text" class="form-control" id="usr-search" placeholder="Họ tên, tên đăng nhập hoặc số điện thoại..."></div>' +
+        '<div class="form-group"><label class="form-label" for="usr-branch">Chi nhánh</label><select class="form-control" id="usr-branch"><option value="">Tất cả chi nhánh</option></select></div>' +
         '<div class="form-group"><label class="form-label" for="usr-status">Trạng thái</label>' +
           '<select class="form-control" id="usr-status"><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select>' +
         '</div>' +
       '</div>' +
-      '<div class="card" id="users-table-slot"></div>';
+      '<div class="card" id="users-table-slot"><div style="padding: 32px; text-align: center; color: var(--text-muted);">Đang tải dữ liệu tài khoản từ máy chủ...</div></div>';
 
     document.getElementById('user-create-btn').addEventListener('click', function () {
       openUserFormModal(null);
@@ -3228,40 +3253,76 @@
       drawUsers();
     });
 
+    // 1. Tải danh sách chi nhánh và tài khoản từ Backend API
+    async function loadData() {
+      try {
+        var bRes = await apiCall('/branches');
+        if (bRes && bRes.data) {
+          branchesList = bRes.data;
+          var branchSelect = document.getElementById('usr-branch');
+          if (branchSelect) {
+            branchSelect.innerHTML = '<option value="">Tất cả chi nhánh</option>' +
+              branchesList.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
+          }
+        }
+      } catch (e) {
+        // Fallback sang mock data nếu API branches lỗi
+      }
+
+      await fetchUsers();
+    }
+
+    async function fetchUsers() {
+      try {
+        var uRes = await apiCall('/users?role=BRANCH_OWNER&per_page=100');
+        if (uRes && uRes.data) {
+          ownersList = uRes.data.data || uRes.data;
+        }
+      } catch (e) {
+        // Fallback sang mock data nếu chưa đăng nhập hoặc lỗi API
+        ownersList = D.getUsers().filter(function (u) { return u.role === 'BRANCH_OWNER'; });
+      }
+      drawUsers();
+    }
+
+    // 2. Vẽ bảng danh sách tài khoản
     function drawUsers() {
       var q = state.search.trim().toLowerCase();
-      var owners = D.getUsers().filter(function (u) {
-        if (u.role !== 'BRANCH_OWNER') return false;
+      var filtered = ownersList.filter(function (u) {
         if (state.branchId && u.branch_id !== Number(state.branchId)) return false;
         if (state.status && u.status !== state.status) return false;
         if (q) {
-          var hay = (u.full_name + ' ' + u.username + ' ' + (u.contact || '')).toLowerCase();
+          var hay = ((u.full_name || '') + ' ' + (u.username || '') + ' ' + (u.phone || u.contact || '')).toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
       });
 
       var slot = document.getElementById('users-table-slot');
-      if (owners.length === 0) {
-        slot.innerHTML = App.renderEmptyState('Không có tài khoản nào khớp bộ lọc');
+      if (!slot) return;
+
+      if (filtered.length === 0) {
+        slot.innerHTML = App.renderEmptyState('Không tìm thấy tài khoản nào khớp với bộ lọc');
         return;
       }
 
-      var paged = App.paginateList(owners, state.page, 8);
+      var paged = App.paginateList(filtered, state.page, 8);
       state.page = paged.page;
 
       slot.innerHTML =
-        '<div class="card-header"><h3 class="card-title">Danh sách tài khoản Chủ chi nhánh (' + owners.length + ')</h3></div>' +
+        '<div class="card-header"><h3 class="card-title">Danh sách tài khoản Chủ chi nhánh (' + filtered.length + ')</h3></div>' +
         '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>Họ và tên</th><th>Tên đăng nhập</th><th>Liên hệ</th><th>Chi nhánh phụ trách</th><th>Trạng thái</th><th class="text-right">Thao tác</th>' +
+          '<th>Họ và tên</th><th>Tên đăng nhập</th><th>Số điện thoại / Email</th><th>Chi nhánh phụ trách</th><th>Trạng thái</th><th class="text-right">Thao tác</th>' +
         '</tr></thead><tbody>' +
         paged.rows.map(function (u) {
           var isLocked = u.status === 'LOCKED';
+          var branchName = u.branch ? u.branch.name : (App.getBranchName(u.branch_id) || 'Chưa gán');
+          var contactInfo = u.phone || u.email || u.contact || '—';
           return '<tr>' +
             '<td class="fw-600">' + App.escapeHtml(u.full_name) + '</td>' +
             '<td class="num">' + App.escapeHtml(u.username) + '</td>' +
-            '<td class="num">' + App.escapeHtml(u.contact || '—') + '</td>' +
-            '<td>' + App.escapeHtml(App.getBranchName(u.branch_id)) + '</td>' +
+            '<td>' + App.escapeHtml(contactInfo) + '</td>' +
+            '<td>' + App.escapeHtml(branchName) + '</td>' +
             '<td><span class="status-tag ' + (isLocked ? 'status-danger' : 'status-success') + '">' + (isLocked ? 'Đã khóa' : 'Hoạt động') + '</span></td>' +
             '<td class="text-right" style="white-space:nowrap;">' +
               '<button type="button" class="btn btn-secondary btn-sm edit-user-btn" data-id="' + u.id + '">Sửa</button> ' +
@@ -3277,38 +3338,48 @@
         drawUsers();
       });
 
+      // Gắn sự kiện nút Sửa
       document.querySelectorAll('.edit-user-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var id = Number(btn.getAttribute('data-id'));
-          var user = owners.find(function (x) { return x.id === id; });
+          var user = ownersList.find(function (x) { return x.id === id; });
           if (user) openUserFormModal(user);
         });
       });
 
+      // Gắn sự kiện nút Khóa / Mở khóa (UC-13)
       document.querySelectorAll('.toggle-lock-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var id = Number(btn.getAttribute('data-id'));
-          var user = owners.find(function (x) { return x.id === id; });
+          var user = ownersList.find(function (x) { return x.id === id; });
           if (!user) return;
           var willLock = user.status !== 'LOCKED';
+          var nextStatus = willLock ? 'LOCKED' : 'ACTIVE';
+
           App.showConfirm({
             title: willLock ? 'Xác nhận khóa tài khoản' : 'Xác nhận mở khóa tài khoản',
-            message: (willLock ? 'Khóa tài khoản "' : 'Mở khóa tài khoản "') + user.username + '" (' + user.full_name + ')?',
+            message: (willLock ? 'Bạn có chắc muốn KHÓA tài khoản "' : 'Mở khóa tài khoản "') + user.username + '" (' + user.full_name + ')?' +
+              (willLock ? ' Người dùng này sẽ bị đăng xuất và không thể truy cập hệ thống.' : ''),
             confirmText: willLock ? 'Khóa tài khoản' : 'Mở khóa',
             danger: willLock,
-            onConfirm: function () {
-              D.saveUserUpdate(user.id, { status: willLock ? 'LOCKED' : 'ACTIVE' });
-              App.showToast(willLock ? 'Đã khóa tài khoản ' + user.username : 'Đã mở khóa tài khoản ' + user.username, 'success');
-              drawUsers();
+            onConfirm: async function () {
+              try {
+                await apiCall('/users/' + user.id + '/status', 'PATCH', { status: nextStatus });
+                App.showToast(willLock ? 'Đã khóa tài khoản ' + user.username : 'Đã mở khóa tài khoản ' + user.username, 'success');
+                fetchUsers();
+              } catch (err) {
+                App.showToast('Lỗi: ' + err.message, 'error');
+              }
             }
           });
         });
       });
     }
 
+    // 3. Modal Tạo mới (UC-11) hoặc Cập nhật tài khoản (UC-12)
     function openUserFormModal(existing) {
       var isEdit = !!existing;
-      var branchOpts = D.branches.map(function (b) {
+      var branchOpts = branchesList.map(function (b) {
         var sel = existing && existing.branch_id === b.id ? ' selected' : '';
         return '<option value="' + b.id + '"' + sel + '>' + App.escapeHtml(b.name) + '</option>';
       }).join('');
@@ -3317,67 +3388,94 @@
         title: isEdit ? 'Cập nhật tài khoản Chủ chi nhánh' : 'Tạo tài khoản Chủ chi nhánh mới',
         bodyHtml:
           '<div id="uf-error"></div>' +
-          '<div class="form-group mb-16"><label class="form-label" for="uf-name">Họ và tên</label><input type="text" class="form-control" id="uf-name" value="' + App.escapeHtml(existing ? existing.full_name : '') + '"></div>' +
-          '<div class="form-group mb-16"><label class="form-label" for="uf-contact">Liên hệ (SĐT / Email)</label><input type="text" class="form-control" id="uf-contact" value="' + App.escapeHtml(existing ? existing.contact : '') + '"></div>' +
-          '<div class="form-group mb-16"><label class="form-label" for="uf-username">Tên đăng nhập</label><input type="text" class="form-control" id="uf-username" value="' + App.escapeHtml(existing ? existing.username : '') + '"' + (isEdit ? ' disabled' : '') + '></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="uf-name">Họ và tên *</label><input type="text" class="form-control" id="uf-name" value="' + App.escapeHtml(existing ? existing.full_name : '') + '" placeholder="Ví dụ: Nguyễn Văn An"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="uf-contact">Số điện thoại *</label><input type="text" class="form-control" id="uf-contact" value="' + App.escapeHtml(existing ? (existing.phone || existing.contact || '') : '') + '" placeholder="Ví dụ: 0901234567"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="uf-email">Email</label><input type="email" class="form-control" id="uf-email" value="' + App.escapeHtml(existing ? (existing.email || '') : '') + '" placeholder="Ví dụ: chinhanh@smarket.vn"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="uf-username">Tên đăng nhập *</label><input type="text" class="form-control" id="uf-username" value="' + App.escapeHtml(existing ? existing.username : '') + '"' + (isEdit ? ' disabled style="background:var(--bg-subtle); cursor:not-allowed;"' : '') + ' placeholder="Ví dụ: chunhanh_q1"></div>' +
           (!isEdit
-            ? '<div class="form-group mb-16"><label class="form-label" for="uf-pass">Mật khẩu ban đầu</label><input type="password" class="form-control" id="uf-pass" value="123456"></div>'
-            : '') +
-          '<div class="form-group"><label class="form-label" for="uf-branch">Chi nhánh phụ trách</label><select class="form-control" id="uf-branch">' + branchOpts + '</select></div>',
+            ? '<div class="form-group mb-16"><label class="form-label" for="uf-pass">Mật khẩu ban đầu *</label><input type="password" class="form-control" id="uf-pass" value="123456" placeholder="Tối thiểu 6 ký tự"></div>'
+            : '<div class="form-group mb-16"><label class="form-label" for="uf-pass">Mật khẩu mới (để trống nếu không đổi)</label><input type="password" class="form-control" id="uf-pass" placeholder="Nhập mật khẩu mới nếu muốn đổi"></div>') +
+          '<div class="form-group"><label class="form-label" for="uf-branch">Chi nhánh phụ trách *</label><select class="form-control" id="uf-branch">' + branchOpts + '</select></div>',
         footerHtml:
           '<button type="button" class="btn btn-secondary" id="uf-cancel">Hủy</button>' +
           '<button type="button" class="btn btn-primary" id="uf-save">' + (isEdit ? 'Lưu thay đổi' : 'Tạo tài khoản') + '</button>',
         onMount: function () {
           document.getElementById('uf-cancel').addEventListener('click', App.closeModal);
-          document.getElementById('uf-save').addEventListener('click', function () {
+          document.getElementById('uf-save').addEventListener('click', async function () {
             var fullName = document.getElementById('uf-name').value.trim();
             var contact = document.getElementById('uf-contact').value.trim();
+            var email = document.getElementById('uf-email').value.trim();
             var username = document.getElementById('uf-username').value.trim();
             var branchId = Number(document.getElementById('uf-branch').value);
+            var pass = document.getElementById('uf-pass').value.trim();
             var errSlot = document.getElementById('uf-error');
+            var saveBtn = document.getElementById('uf-save');
 
             if (!fullName || !contact || (!isEdit && !username)) {
-              errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng điền đầy đủ họ tên, liên hệ và tên đăng nhập.');
+              errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng điền đầy đủ họ tên, số điện thoại và tên đăng nhập.');
+              return;
+            }
+            if (!branchId) {
+              errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn chi nhánh phân công cho tài khoản.');
               return;
             }
 
-            if (!isEdit) {
-              var pass = document.getElementById('uf-pass').value.trim();
-              if (!pass) {
-                errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng nhập mật khẩu ban đầu.');
-                return;
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Đang xử lý...';
+
+            try {
+              if (!isEdit) {
+                // Tạo mới (UC-11)
+                if (!pass || pass.length < 6) {
+                  errSlot.innerHTML = App.renderAlertBanner('error', 'Mật khẩu ban đầu tối thiểu 6 ký tự.');
+                  saveBtn.disabled = false;
+                  saveBtn.textContent = 'Tạo tài khoản';
+                  return;
+                }
+
+                await apiCall('/users', 'POST', {
+                  username: username,
+                  password: pass,
+                  full_name: fullName,
+                  phone: contact,
+                  email: email || null,
+                  role: 'BRANCH_OWNER',
+                  branch_id: branchId,
+                  status: 'ACTIVE'
+                });
+
+                App.closeModal();
+                App.showToast('Đã tạo tài khoản "' + username + '" thành công!', 'success');
+                fetchUsers();
+              } else {
+                // Cập nhật (UC-12)
+                var patchData = {
+                  full_name: fullName,
+                  phone: contact,
+                  email: email || null,
+                  branch_id: branchId
+                };
+                if (pass) {
+                  patchData.password = pass;
+                }
+
+                await apiCall('/users/' + existing.id, 'PATCH', patchData);
+
+                App.closeModal();
+                App.showToast('Đã cập nhật thông tin tài khoản ' + existing.username + ' thành công!', 'success');
+                fetchUsers();
               }
-              var duplicate = D.getUsers().some(function (u) { return u.username.toLowerCase() === username.toLowerCase(); });
-              if (duplicate) {
-                errSlot.innerHTML = App.renderAlertBanner('error', 'Tên đăng nhập đã được sử dụng');
-                return;
-              }
-              D.saveUserCreate({
-                branch_id: branchId,
-                username: username,
-                password_hash: pass,
-                full_name: fullName,
-                contact: contact
-              });
-              App.closeModal();
-              App.showToast('Đã tạo tài khoản "' + username + '". Có thể dùng để đăng nhập ngay.', 'success');
-              drawUsers();
-            } else {
-              D.saveUserUpdate(existing.id, {
-                full_name: fullName,
-                contact: contact,
-                branch_id: branchId
-              });
-              App.closeModal();
-              App.showToast('Đã cập nhật thông tin tài khoản ' + existing.username, 'success');
-              drawUsers();
+            } catch (err) {
+              errSlot.innerHTML = App.renderAlertBanner('error', err.message);
+              saveBtn.disabled = false;
+              saveBtn.textContent = isEdit ? 'Lưu thay đổi' : 'Tạo tài khoản';
             }
           });
         }
       });
     }
 
-    drawUsers();
+    loadData();
   }
 
   // =========================================================================

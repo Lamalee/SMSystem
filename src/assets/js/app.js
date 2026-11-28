@@ -8,6 +8,7 @@
   var LS_SESSION_KEY = 's_market_session';
   var LS_THEME_KEY = 's_market_theme';
   var LS_SIDEBAR_COLLAPSED = 's_market_sidebar_collapsed';
+  var API_BASE_URL = 'http://localhost:8000/api';
 
   var chartRegistry = {};
   var currentRootPrefix = '';
@@ -135,52 +136,173 @@
   // =========================================================================
   // Auth & Session
   // =========================================================================
-  function getSession() {
+  function getApiToken() {
     try {
       var raw = window.localStorage.getItem(LS_SESSION_KEY);
       if (!raw) return null;
       var parsed = JSON.parse(raw);
-      if (!parsed || !parsed.userId) return null;
-      var user = getData().getUsers().find(function (u) { return u.id === parsed.userId; });
-      if (!user || user.status === 'LOCKED') {
-        window.localStorage.removeItem(LS_SESSION_KEY);
-        return null;
-      }
-      return user;
+      return parsed ? parsed.token : null;
     } catch (e) {
       return null;
     }
   }
 
-  function login(username, password) {
-    // [API] POST /api/auth/login.php
+  function getSession() {
+    try {
+      var raw = window.localStorage.getItem(LS_SESSION_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed) return null;
+
+      // 1. Phiên đăng nhập thực tế từ Backend API (chứa token + thông tin user)
+      if (parsed.user) {
+        if (parsed.user.status === 'LOCKED') {
+          window.localStorage.removeItem(LS_SESSION_KEY);
+          return null;
+        }
+        if (!parsed.user.name && parsed.user.full_name) {
+          parsed.user.name = parsed.user.full_name;
+        }
+        return parsed.user;
+      }
+
+      // 2. Tương thích ngược với phiên mock trước đó nếu có
+      if (parsed.userId) {
+        var user = getData().getUsers().find(function (u) { return u.id === parsed.userId; });
+        if (!user || user.status === 'LOCKED') {
+          window.localStorage.removeItem(LS_SESSION_KEY);
+          return null;
+        }
+        return user;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * Đăng nhập qua Backend Laravel API (POST /api/auth/login).
+   * Tương ứng hàm dangNhap() trong Note workflow.
+   */
+  async function dangNhap(username, password) {
     var u = (username || '').trim();
     var p = (password || '').trim();
     if (!u || !p) {
-      return { ok: false, message: 'Vui lòng nhập đầy đủ thông tin đăng nhập' };
-    }
-    var users = getData().getUsers();
-    var found = users.find(function (item) { return item.username === u; });
-    if (!found || found.password_hash !== p) {
-      return { ok: false, message: 'Tên đăng nhập hoặc mật khẩu không đúng' };
-    }
-    if (found.status === 'LOCKED') {
-      return { ok: false, message: 'Tài khoản đã bị khóa, vui lòng liên hệ Quản lý chuỗi cửa hàng' };
+      return { ok: false, message: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.' };
     }
 
-    var sessionObj = {
-      userId: found.id,
-      username: found.username,
-      role: found.role,
-      branch_id: found.branch_id,
-      loggedInAt: new Date().toISOString()
-    };
     try {
-      window.localStorage.setItem(LS_SESSION_KEY, JSON.stringify(sessionObj));
-    } catch (e) {
-      // Bỏ qua
+      var response = await fetch(API_BASE_URL + '/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({ username: u, password: p })
+      });
+
+      var data = await response.json();
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          code: data.code || 'AUTH_ERROR',
+          message: data.message || 'Tên đăng nhập hoặc mật khẩu không chính xác.'
+        };
+      }
+
+      var userObj = data.data.user;
+      userObj.name = userObj.full_name; // Đảm bảo tương thích với các trang hiển thị user.name
+
+      var sessionObj = {
+        token: data.data.token,
+        userId: userObj.id,
+        user: userObj,
+        loggedInAt: new Date().toISOString()
+      };
+
+      try {
+        window.localStorage.setItem(LS_SESSION_KEY, JSON.stringify(sessionObj));
+      } catch (e) {}
+
+      return { ok: true, user: userObj, token: data.data.token };
+    } catch (err) {
+      return {
+        ok: false,
+        code: 'NETWORK_ERROR',
+        message: 'Không thể kết nối đến máy chủ Backend (http://localhost:8000). Vui lòng đảm bảo server Laravel đang chạy.'
+      };
     }
-    return { ok: true, user: found };
+  }
+
+  /**
+   * Kiểm tra truy cập trang đăng nhập (truyCapDangNhap trong Note).
+   * Nếu đã có phiên hợp lệ, tự động điều hướng về Dashboard tương ứng.
+   */
+  function truyCapDangNhap(rootPrefix) {
+    var existing = getSession();
+    if (existing) {
+      window.location.replace(getDashboardPath(existing.role, rootPrefix || ''));
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Hủy thao tác / xóa form đăng nhập (huyDangNhap trong Note).
+   */
+  function huyDangNhap(uInput, pInput, errSlot) {
+    if (uInput) uInput.value = '';
+    if (pInput) pInput.value = '';
+    if (errSlot) errSlot.innerHTML = '';
+  }
+
+  function login(username, password) {
+    return dangNhap(username, password);
+  }
+
+  /**
+   * Đăng xuất khỏi hệ thống (UC-02).
+   * Gửi request thu hồi Sanctum token trên server, xóa session local và điều hướng về login.html.
+   * Tương ứng với hàm dangXuat() / huySession() trong Note workflow.
+   */
+  async function dangXuat(rootPrefix) {
+    var prefix = rootPrefix !== undefined ? rootPrefix : currentRootPrefix;
+    var token = getApiToken();
+
+    if (token) {
+      try {
+        await fetch(API_BASE_URL + '/auth/logout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': 'Bearer ' + token
+          }
+        });
+      } catch (e) {
+        // Bỏ qua lỗi mạng nếu server tạm gián đoạn để đảm bảo client thoát an toàn
+      }
+    }
+
+    clearSession();
+    window.location.href = prefix + 'login.html';
+  }
+
+  /**
+   * Mở hộp thoại xác nhận đăng xuất (chonDangXuat() / moDangXuatUI() trong Note).
+   */
+  function chonDangXuat(rootPrefix) {
+    showConfirm({
+      title: 'Xác nhận đăng xuất',
+      message: 'Bạn có chắc chắn muốn đăng xuất khỏi hệ thống S_Market?',
+      confirmText: 'Đăng xuất',
+      danger: true,
+      onConfirm: function () {
+        dangXuat(rootPrefix);
+      }
+    });
   }
 
   function clearSession() {
@@ -202,7 +324,7 @@
     currentRootPrefix = rootPrefix || '../../';
     var user = getSession();
     if (!user) {
-      window.location.replace(currentRootPrefix + 'index.html');
+      window.location.replace(currentRootPrefix + 'login.html');
       return null;
     }
     if (expectedRole && user.role !== expectedRole) {
@@ -859,16 +981,7 @@
     });
 
     document.getElementById('logout-btn').addEventListener('click', function () {
-      showConfirm({
-        title: 'Xác nhận đăng xuất',
-        message: 'Bạn có chắc chắn muốn đăng xuất khỏi hệ thống S_Market?',
-        confirmText: 'Đăng xuất',
-        danger: true,
-        onConfirm: function () {
-          clearSession();
-          window.location.href = rootPrefix + 'index.html';
-        }
-      });
+      chonDangXuat(rootPrefix);
     });
 
     return {
@@ -886,9 +999,16 @@
     getChartColors: getChartColors,
     renderChart: renderChart,
     destroyChart: destroyChart,
+    getApiToken: getApiToken,
     getSession: getSession,
+    dangNhap: dangNhap,
+    truyCapDangNhap: truyCapDangNhap,
+    huyDangNhap: huyDangNhap,
     login: login,
+    dangXuat: dangXuat,
+    chonDangXuat: chonDangXuat,
     clearSession: clearSession,
+    API_BASE_URL: API_BASE_URL,
     getDashboardPath: getDashboardPath,
     requireAuth: requireAuth,
     renderAppShell: renderAppShell,

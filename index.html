@@ -3,119 +3,301 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>S_Market - Đăng nhập hệ thống</title>
-  <meta name="description" content="Nền tảng hỗ trợ quản lý chuỗi cửa hàng và đề xuất chiến lược kinh doanh bằng AI.">
-  <meta property="og:title" content="S_Market - Nền tảng quản lý chuỗi cửa hàng">
-  <meta property="og:description" content="Nền tảng hỗ trợ quản lý chuỗi cửa hàng và đề xuất chiến lược kinh doanh bằng AI.">
-  <meta property="og:type" content="website">
+  <title>S_Market - Nền tảng Quản lý Chuỗi Cửa hàng & Dự báo Bán lẻ</title>
+  <meta name="description" content="S_Market giúp chuỗi cửa hàng quản lý tồn kho theo hạn sử dụng, theo dõi doanh thu và tự động gợi ý lượng hàng cần nhập.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/assets/css/style.css">
 </head>
-<body>
-  <div class="login-page">
-    <section class="login-brand-panel">
-      <div class="login-logo">
-        <div class="login-logo-mark">S</div>
-        <div class="login-logo-text">S_Market</div>
-      </div>
+<body class="landing-body">
 
-      <div class="login-hero-copy">
-        <h1>Quản trị chuỗi cửa hàng và hoạch định nhập hàng bằng AI</h1>
-        <p>Nền tảng tập trung dữ liệu bán hàng, kiểm soát tồn kho theo lô và hạn sử dụng, kết hợp dự báo nhu cầu tiêu thụ giúp chuỗi bán lẻ tối ưu vòng quay hàng hóa.</p>
-        <ul class="login-feature-list">
-          <li>Theo dõi doanh thu, lợi nhuận gộp và cảnh báo tồn kho theo thời gian thực</li>
-          <li>Import dữ liệu bán hàng và nhập kho chuẩn hóa theo chi nhánh</li>
-          <li>Dự báo nhu cầu tiêu thụ và đề xuất nhập hàng thông minh từ AI</li>
+  <!-- Thanh điều hướng chính (Header Navbar) -->
+  <header class="landing-header">
+    <div class="landing-nav-container">
+      <a href="index.html" class="brand-badge">
+        <div class="brand-icon-svg">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10h16M4 14h16M7 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/>
+            <path d="M12 6V3"/>
+          </svg>
+        </div>
+        <div class="brand-text-wrap">
+          <span class="brand-title">S_Market</span>
+          <span class="brand-subtitle">Quản lý Bán lẻ Thông minh</span>
+        </div>
+      </a>
+
+      <nav>
+        <ul class="landing-nav-links">
+          <li><a href="#tong-quan">Tổng quan</a></li>
+          <li><a href="#tinh-nang">Tính năng</a></li>
+          <li><a href="#phan-quyen">Phân quyền</a></li>
+          <li><a href="#loi-ich">Lợi ích</a></li>
         </ul>
+      </nav>
+
+      <div class="landing-nav-actions">
+        <button type="button" class="icon-btn" id="theme-toggle-btn" title="Chuyển chế độ Sáng / Tối"></button>
+        <a href="login.html" class="btn btn-primary" id="main-nav-cta" style="padding: 9px 18px; font-weight: 600; font-size: 14px;">
+          Đăng nhập &rarr;
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Phần Hero Banner giới thiệu tổng quan -->
+  <main>
+    <section class="landing-hero anim-fade-up" id="tong-quan">
+      <div class="hero-pill">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Hệ thống Quản lý Bán lẻ Thế hệ Mới</span>
       </div>
 
-      <div class="login-footer-note">
-        S_Market Retail Operations &amp; AI Decision Support
+      <h1 class="hero-title">
+        Quản lý Chuỗi Cửa hàng &amp; Dự báo Nhập hàng <span class="highlight">Thông minh</span>
+      </h1>
+
+      <p class="hero-desc">
+        S_Market hỗ trợ chủ cửa hàng và người quản lý nắm bắt toàn diện tình hình kinh doanh: Kiểm soát chặt chẽ <strong>hạn sử dụng từng lô hàng</strong>, theo dõi doanh thu theo thời gian thực và <strong>tự động gợi ý lượng hàng cần nhập</strong> để tối ưu dòng vốn.
+      </p>
+
+      <div class="hero-cta-group">
+        <a href="login.html" class="btn-hero-primary" id="hero-primary-btn">
+          <span>Đăng nhập hệ thống</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+        <a href="#tinh-nang" class="btn-hero-secondary">
+          <span>Khám phá tính năng</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </a>
       </div>
     </section>
 
-    <section class="login-form-panel">
-      <div class="login-theme-corner">
-        <button type="button" class="icon-btn" id="theme-toggle-btn"></button>
+    <!-- Section: Các tính năng chính phục vụ người dùng -->
+    <section class="landing-section anim-fade-up anim-delay-1" id="tinh-nang">
+      <div class="section-header">
+        <div class="section-tag">Tính năng nổi bật</div>
+        <h2 class="section-title">Giải pháp toàn diện cho chuỗi cửa hàng của bạn</h2>
+        <p class="section-desc">Hỗ trợ đưa ra quyết định nhập hàng và bán hàng nhanh chóng, trực quan, giảm thiểu tối đa rủi ro tồn ứ.</p>
       </div>
 
-      <div class="login-card">
-        <h2>Đăng nhập hệ thống</h2>
-        <p class="login-subtitle">Sử dụng tài khoản được cấp để truy cập đúng phân quyền chi nhánh hoặc quản lý chuỗi.</p>
-
-        <div id="login-error-slot"></div>
-
-        <form id="login-form" novalidate>
-          <div class="form-group mb-16">
-            <label class="form-label" for="login-username">Tên đăng nhập</label>
-            <input type="text" id="login-username" class="form-control" placeholder="Nhập tên đăng nhập" autocomplete="username">
+      <div class="features-grid">
+        <!-- Tính năng 1 -->
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(37, 99, 235, 0.1); color: #2563eb;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
           </div>
-          <div class="form-group mb-20">
-            <label class="form-label" for="login-password">Mật khẩu</label>
-            <input type="password" id="login-password" class="form-control" placeholder="Nhập mật khẩu" autocomplete="current-password">
+          <h3>Quản lý Hạn sử dụng &amp; Lô hàng</h3>
+          <p>Nắm rõ hạn sử dụng của từng đợt hàng về. Nhận cảnh báo sớm khi hàng sắp hết hạn để chủ động luân chuyển hoặc áp dụng chương trình khuyến mãi, tránh lãng phí.</p>
+          <div class="feature-badge-list">
+            <span class="feature-badge">Lô hàng</span>
+            <span class="feature-badge">Hạn sử dụng</span>
+            <span class="feature-badge">Cảnh báo cận date</span>
           </div>
-          <button type="submit" class="btn btn-primary btn-block">Đăng nhập</button>
-        </form>
+        </div>
 
-        <div class="demo-accounts-box">
-          <div class="demo-accounts-title">Tài khoản mặc định (bấm để điền nhanh):</div>
-          <div class="demo-account-grid">
-            <button type="button" class="demo-account-btn" data-user="chunhanh" data-pass="123456">
-              <div>
-                <span class="acc-role">Chủ chi nhánh (Chi nhánh Quận 1)</span>
-                <span class="acc-cred">chunhanh / 123456</span>
-              </div>
-              <span class="acc-fill">Điền tài khoản</span>
-            </button>
-            <button type="button" class="demo-account-btn" data-user="quanly" data-pass="123456">
-              <div>
-                <span class="acc-role">Quản lý chuỗi cửa hàng</span>
-                <span class="acc-cred">quanly / 123456</span>
-              </div>
-              <span class="acc-fill">Điền tài khoản</span>
-            </button>
+        <!-- Tính năng 2 -->
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(22, 163, 74, 0.1); color: #16a34a;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          </div>
+          <h3>Theo dõi Doanh thu &amp; Bán chạy</h3>
+          <p>Cập nhật số liệu bán hàng hàng ngày, biết ngay mặt hàng nào đang được khách ưa chuộng nhất và mặt hàng nào bán chậm để kịp thời điều chỉnh danh mục.</p>
+          <div class="feature-badge-list">
+            <span class="feature-badge">Doanh thu ngày</span>
+            <span class="feature-badge">Sản phẩm bán chạy</span>
+            <span class="feature-badge">Tốc độ tiêu thụ</span>
+          </div>
+        </div>
+
+        <!-- Tính năng 3 -->
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(147, 51, 234, 0.1); color: #9333ea;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10H12V2z"/><path d="M12 12L2.1 12.5"/><path d="M12 12l4.5 8"/></svg>
+          </div>
+          <h3>Dự báo Lượng hàng Tiêu thụ</h3>
+          <p>Hệ thống tự động phân tích lịch sử mua sắm để ước lượng trước sức mua của khách hàng trong tuần tới, giúp cửa hàng luôn chủ động chuẩn bị nguồn hàng.</p>
+          <div class="feature-badge-list">
+            <span class="feature-badge">Dự báo tuần</span>
+            <span class="feature-badge">Xu hướng mua sắm</span>
+            <span class="feature-badge">Nắm bắt nhu cầu</span>
+          </div>
+        </div>
+
+        <!-- Tính năng 4 -->
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(217, 119, 6, 0.1); color: #d97706;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+          </div>
+          <h3>Gợi ý Số lượng Nhập hàng Tự động</h3>
+          <p>Tự động tính toán số lượng hàng cần bổ sung vừa đủ nhu cầu, tránh để thiếu hàng làm lỡ cơ hội bán hoặc nhập thừa làm ứ đọng vốn lưu động của cửa hàng.</p>
+          <div class="feature-badge-list">
+            <span class="feature-badge">Gợi ý thông minh</span>
+            <span class="feature-badge">Tối ưu chi phí</span>
+            <span class="feature-badge">Ngăn ngừa đứt hàng</span>
           </div>
         </div>
       </div>
     </section>
-  </div>
+
+    <!-- Section: Hai vai trò sử dụng -->
+    <section class="landing-section anim-fade-up anim-delay-2" id="phan-quyen" style="background: var(--bg-subtle); border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color);">
+      <div class="section-header">
+        <div class="section-tag">Phân quyền dễ hiểu</div>
+        <h2 class="section-title">Thiết kế riêng cho từng vị trí làm việc</h2>
+        <p class="section-desc">Mỗi vai trò có bàn làm việc phù hợp với nhu cầu và nhiệm vụ thực tế của mình.</p>
+      </div>
+
+      <div class="roles-grid">
+        <!-- Cấp Chuỗi -->
+        <div class="role-card role-chain">
+          <div class="role-card-header">
+            <span class="role-tag">Ban Quản trị Chuỗi</span>
+            <h3>Dành cho Quản lý chuỗi</h3>
+          </div>
+          <p style="color: var(--text-secondary); margin-bottom: 24px; font-size: 14.5px;">
+            Theo dõi bức tranh kinh doanh tổng thể của toàn bộ các cửa hàng trong hệ thống.
+          </p>
+          <ul class="role-feature-list">
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Xem tổng doanh thu, lợi nhuận và giá trị hàng hóa của tất cả chi nhánh</span>
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>So sánh hiệu quả hoạt động giữa các cửa hàng để có chính sách hỗ trợ kịp thời</span>
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Quản lý danh mục hàng hóa chung và cấp tài khoản cho các chủ cửa hàng</span>
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Xem và phê duyệt các đề xuất nhập hàng cho toàn chuỗi</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Cấp Cửa hàng -->
+        <div class="role-card role-branch">
+          <div class="role-card-header">
+            <span class="role-tag">Cửa hàng trực thuộc</span>
+            <h3>Dành cho Chủ cửa hàng</h3>
+          </div>
+          <p style="color: var(--text-secondary); margin-bottom: 24px; font-size: 14.5px;">
+            Tập trung theo dõi và vận hành trơn tru hoạt động bán lẻ tại chính cửa hàng của mình.
+          </p>
+          <ul class="role-feature-list">
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Xem báo cáo doanh số, số đơn hàng và lượng tồn kho riêng của cửa hàng</span>
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Cập nhật số liệu bán hàng và nhập hàng định kỳ một cách dễ dàng</span>
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Nhận cảnh báo sớm về các mặt hàng sắp hết hạn hoặc lượng tồn dưới mức an toàn</span>
+            </li>
+            <li>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Nhận gợi ý số lượng cần nhập thêm cho từng món hàng trước khi đặt hàng</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section: Lợi ích vượt trội -->
+    <section class="landing-section" id="loi-ich">
+      <div class="section-header">
+        <div class="section-tag">Giá trị thực tế</div>
+        <h2 class="section-title">Vì sao chuỗi bán lẻ lựa chọn S_Market?</h2>
+        <p class="section-desc">Đơn giản hóa công việc quản lý hàng ngày để bạn an tâm tập trung mở rộng kinh doanh.</p>
+      </div>
+
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(22, 163, 74, 0.1); color: #16a34a;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <h3>Dễ sử dụng, không cần cài đặt</h3>
+          <p>Truy cập mọi lúc, mọi nơi ngay trên trình duyệt web của máy tính hoặc điện thoại mà không cần cài đặt phần mềm phức tạp.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(37, 99, 235, 0.1); color: #2563eb;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h3>Bảo mật &amp; Phân quyền minh bạch</h3>
+          <p>Mỗi cửa hàng chỉ nhìn thấy số liệu của riêng mình. Thông tin doanh thu của toàn hệ thống được bảo mật tuyệt đối.</p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-card-icon" style="background: rgba(217, 119, 6, 0.1); color: #d97706;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </div>
+          <h3>Cảnh báo thông minh tức thì</h3>
+          <p>Không lo quên hạn dùng hay để hết hàng. Hệ thống tự động làm nổi bật các mặt hàng cần chú ý để bạn xử lý kịp thời.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banner kêu gọi hành động (Bottom CTA) -->
+    <section class="landing-cta-banner">
+      <div class="cta-box">
+        <h2>Sẵn sàng bắt đầu quản lý chuỗi hiệu quả hơn?</h2>
+        <p>Đăng nhập ngay để bắt đầu theo dõi báo cáo, kiểm soát hàng hóa và nhận đề xuất nhập hàng thông minh.</p>
+        <a href="login.html" class="btn-hero-primary" style="margin: 0 auto; background: #2563eb;">
+          <span>Đăng nhập hệ thống ngay</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Chân trang (Footer) -->
+  <footer class="landing-footer">
+    <div class="landing-footer-inner">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="brand-icon-svg" style="width: 28px; height: 28px; border-radius: 6px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 10h16M4 14h16M7 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>
+        </div>
+        <span style="font-weight: 700; color: var(--text-primary);">S_Market</span>
+        <span>&bull; Nền tảng Quản lý Chuỗi Cửa hàng</span>
+      </div>
+
+      <div>
+        &copy; 2026 S_Market Inc. Toàn quyền bảo lưu &bull; Hệ thống Quản trị Bán lẻ
+      </div>
+    </div>
+  </footer>
 
   <script src="src/assets/js/data.js"></script>
   <script src="src/assets/js/app.js"></script>
   <script>
     (function () {
       var App = window.SMarketApp;
-      var existing = App.getSession();
-      if (existing) {
-        window.location.replace(App.getDashboardPath(existing.role, ''));
-        return;
-      }
-
       document.getElementById('theme-toggle-btn').addEventListener('click', App.toggleTheme);
 
-      var uInput = document.getElementById('login-username');
-      var pInput = document.getElementById('login-password');
-      var errSlot = document.getElementById('login-error-slot');
+      // Nếu người dùng đã đăng nhập, thay đổi nút CTA thành "Vào Bàn làm việc"
+      var session = App.getSession();
+      if (session) {
+        var dashUrl = App.getDashboardPath(session.role, '');
+        var navCta = document.getElementById('main-nav-cta');
+        var heroBtn = document.getElementById('hero-primary-btn');
 
-      document.querySelectorAll('.demo-account-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          uInput.value = btn.getAttribute('data-user');
-          pInput.value = btn.getAttribute('data-pass');
-          errSlot.innerHTML = '';
-        });
-      });
-
-      document.getElementById('login-form').addEventListener('submit', function (e) {
-        e.preventDefault();
-        var res = App.login(uInput.value, pInput.value);
-        if (!res.ok) {
-          errSlot.innerHTML = App.renderAlertBanner('error', res.message);
-          return;
+        if (navCta) {
+          navCta.href = dashUrl;
+          navCta.innerHTML = 'Vào Bàn làm việc &rarr;';
         }
-        window.location.href = App.getDashboardPath(res.user.role, '');
-      });
+        if (heroBtn) {
+          heroBtn.href = dashUrl;
+          heroBtn.querySelector('span').textContent = 'Vào Bàn làm việc của bạn';
+        }
+      }
     })();
   </script>
 </body>
