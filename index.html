@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S_Market - Đăng nhập hệ thống</title>
+  <meta name="description" content="Nền tảng hỗ trợ quản lý chuỗi cửa hàng và đề xuất chiến lược kinh doanh bằng AI.">
+  <meta property="og:title" content="S_Market - Nền tảng quản lý chuỗi cửa hàng">
+  <meta property="og:description" content="Nền tảng hỗ trợ quản lý chuỗi cửa hàng và đề xuất chiến lược kinh doanh bằng AI.">
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/assets/css/style.css">
+</head>
+<body>
+  <div class="login-page">
+    <section class="login-brand-panel">
+      <div class="login-logo">
+        <div class="login-logo-mark">S</div>
+        <div class="login-logo-text">S_Market</div>
+      </div>
+
+      <div class="login-hero-copy">
+        <h1>Quản trị chuỗi cửa hàng và hoạch định nhập hàng bằng AI</h1>
+        <p>Nền tảng tập trung dữ liệu bán hàng, kiểm soát tồn kho theo lô và hạn sử dụng, kết hợp dự báo nhu cầu tiêu thụ giúp chuỗi bán lẻ tối ưu vòng quay hàng hóa.</p>
+        <ul class="login-feature-list">
+          <li>Theo dõi doanh thu, lợi nhuận gộp và cảnh báo tồn kho theo thời gian thực</li>
+          <li>Import dữ liệu bán hàng và nhập kho chuẩn hóa theo chi nhánh</li>
+          <li>Dự báo nhu cầu tiêu thụ và đề xuất nhập hàng thông minh từ AI</li>
+        </ul>
+      </div>
+
+      <div class="login-footer-note">
+        S_Market Retail Operations &amp; AI Decision Support
+      </div>
+    </section>
+
+    <section class="login-form-panel">
+      <div class="login-theme-corner">
+        <button type="button" class="icon-btn" id="theme-toggle-btn"></button>
+      </div>
+
+      <div class="login-card">
+        <h2>Đăng nhập hệ thống</h2>
+        <p class="login-subtitle">Sử dụng tài khoản được cấp để truy cập đúng phân quyền chi nhánh hoặc quản lý chuỗi.</p>
+
+        <div id="login-error-slot"></div>
+
+        <form id="login-form" novalidate>
+          <div class="form-group mb-16">
+            <label class="form-label" for="login-username">Tên đăng nhập</label>
+            <input type="text" id="login-username" class="form-control" placeholder="Nhập tên đăng nhập" autocomplete="username">
+          </div>
+          <div class="form-group mb-20">
+            <label class="form-label" for="login-password">Mật khẩu</label>
+            <input type="password" id="login-password" class="form-control" placeholder="Nhập mật khẩu" autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Đăng nhập</button>
+        </form>
+
+        <div class="demo-accounts-box">
+          <div class="demo-accounts-title">Tài khoản mặc định (bấm để điền nhanh):</div>
+          <div class="demo-account-grid">
+            <button type="button" class="demo-account-btn" data-user="chunhanh" data-pass="123456">
+              <div>
+                <span class="acc-role">Chủ chi nhánh (Chi nhánh Quận 1)</span>
+                <span class="acc-cred">chunhanh / 123456</span>
+              </div>
+              <span class="acc-fill">Điền tài khoản</span>
+            </button>
+            <button type="button" class="demo-account-btn" data-user="quanly" data-pass="123456">
+              <div>
+                <span class="acc-role">Quản lý chuỗi cửa hàng</span>
+                <span class="acc-cred">quanly / 123456</span>
+              </div>
+              <span class="acc-fill">Điền tài khoản</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="src/assets/js/data.js"></script>
+  <script src="src/assets/js/app.js"></script>
+  <script>
+    (function () {
+      var App = window.SMarketApp;
+      var existing = App.getSession();
+      if (existing) {
+        window.location.replace(App.getDashboardPath(existing.role, ''));
+        return;
+      }
+
+      document.getElementById('theme-toggle-btn').addEventListener('click', App.toggleTheme);
+
+      var uInput = document.getElementById('login-username');
+      var pInput = document.getElementById('login-password');
+      var errSlot = document.getElementById('login-error-slot');
+
+      document.querySelectorAll('.demo-account-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          uInput.value = btn.getAttribute('data-user');
+          pInput.value = btn.getAttribute('data-pass');
+          errSlot.innerHTML = '';
+        });
+      });
+
+      document.getElementById('login-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var res = App.login(uInput.value, pInput.value);
+        if (!res.ok) {
+          errSlot.innerHTML = App.renderAlertBanner('error', res.message);
+          return;
+        }
+        window.location.href = App.getDashboardPath(res.user.role, '');
+      });
+    })();
+  </script>
+</body>
+</html>

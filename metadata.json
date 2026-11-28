@@ -1,0 +1,6 @@
+{
+  "name": "S_Market",
+  "description": "Nền tảng hỗ trợ quản lý chuỗi cửa hàng và đề xuất chiến lược kinh doanh bằng AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

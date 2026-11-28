@@ -1,0 +1,104 @@
+# ==============================================================================
+# S_MARKET - .GITIGNORE CONFIGURATION
+# Vị trí tệp: Thư mục gốc dự án (Root directory: S_Market/.gitignore)
+# Vai trò: Quy định các tệp và thư mục Git sẽ KHÔNG theo dõi (untracked) và KHÔNG đẩy lên kho lưu trữ.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. BIẾN MÔI TRƯỜNG & BẢO MẬT (Environment Variables & Credentials)
+# Lý do đưa vào:
+# - .env chứa thông tin nhạy cảm: Mật khẩu MySQL (DB_PASSWORD), Gemini API Key (GEMINI_API_KEY), APP_KEY.
+# - Tuyệt đối KHÔNG commit vào Git để tránh lộ thông tin bảo mật và lộ lọt dữ liệu.
+# - Chỉ giữ lại file mẫu .env.example (đã loại bỏ mật khẩu thật) để các thành viên khác làm mẫu cấu hình.
+# ------------------------------------------------------------------------------
+.env
+.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+!.env.example
+
+# ------------------------------------------------------------------------------
+# 2. THƯ VIỆN & DEPENDENCIES BÊN THỨ BA (Package Dependencies)
+# Lý do đưa vào:
+# - node_modules/ (Node.js/Frontend) và vendor/ (Composer/PHP Backend) có dung lượng rất lớn (hàng trăm MB, hàng chục nghìn file).
+# - Các thư viện này được quản lý qua package.json (hoặc composer.json) và có thể tự tải lại bất kỳ lúc nào bằng lệnh 'npm install' hoặc 'composer install'.
+# - Đưa vào Git sẽ làm phình to repo, gây chậm quá trình clone/pull/push và dễ xung đột mã nguồn giữa các hệ điều hành.
+# ------------------------------------------------------------------------------
+node_modules/
+/vendor/
+
+# ------------------------------------------------------------------------------
+# 3. KẾT QUẢ ĐÓNG GÓI & THƯ MỤC BUILD (Build & Distribution Outputs)
+# Lý do đưa vào:
+# - dist/ và build/ là sản phẩm biên dịch được sinh tự động bởi Vite ('npm run build') từ mã nguồn trong src/.
+# - Không lưu trữ file biên dịch vào Git vì mã nguồn gốc (source code) mới là chuẩn duy nhất cần quản lý phiên bản.
+# - Tránh xung đột code khi nhiều lập trình viên cùng build trên các máy khác nhau.
+# ------------------------------------------------------------------------------
+dist/
+dist-ssr/
+build/
+coverage/
+.vite/
+
+# ------------------------------------------------------------------------------
+# 4. NHẬT KÝ HOẠT ĐỘNG & BỘ NHỚ ĐỆM (Logs, Temp & Cache Files)
+# Lý do đưa vào:
+# - File log ghi lại thông tin runtime và lỗi cục bộ của từng máy, thay đổi liên tục và không có giá trị chia sẻ chung.
+# - Cache của hệ thống, framework và thư viện kiểm thử cần được tạo mới tại từng máy để tránh chạy sai lệch trạng thái.
+# ------------------------------------------------------------------------------
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Bộ nhớ đệm và khóa bảo mật của PHP / Laravel (khi tích hợp backend)
+/storage/*.key
+/storage/logs/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/bootstrap/cache/*
+
+# Bộ nhớ đệm của Python / pytest (khi tích hợp mô hình ML dự báo AI)
+__pycache__/
+*.py[cod]
+*$py.class
+/.pytest_cache/
+/.mypy_cache/
+.venv/
+venv/
+ENV/
+env/
+
+# ------------------------------------------------------------------------------
+# 5. CẤU HÌNH TRÌNH SOẠN THẢO & HỆ ĐIỀU HÀNH (IDE & OS Specific Files)
+# Lý do đưa vào:
+# - Mỗi lập trình viên có thể dùng hệ điều hành khác nhau (Windows, macOS, Linux) hoặc IDE khác nhau (VS Code, PhpStorm, PyCharm).
+# - Các tệp này chứa thiết lập cá nhân, đường dẫn cục bộ hoặc metadata của hệ điều hành (.DS_Store của macOS, Thumbs.db của Windows).
+# - Không đưa vào Git để giữ kho lưu trữ sạch sẽ, trung lập và không ghi đè cài đặt cá nhân của nhau.
+# ------------------------------------------------------------------------------
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# IDE & Editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.swo

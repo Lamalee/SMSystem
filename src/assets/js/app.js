@@ -1,0 +1,919 @@
+/**
+ * S_Market - Core Application Helpers
+ * Auth, Theme, Collapsible Sidebar, Breadcrumb Header, Detail Drawer, Pagination, Charts
+ */
+(function (window, document) {
+  'use strict';
+
+  var LS_SESSION_KEY = 's_market_session';
+  var LS_THEME_KEY = 's_market_theme';
+  var LS_SIDEBAR_COLLAPSED = 's_market_sidebar_collapsed';
+
+  var chartRegistry = {};
+  var currentRootPrefix = '';
+
+  function getData() {
+    return window.SMarketData;
+  }
+
+  // =========================================================================
+  // Theme (Light / Dark Mode)
+  // =========================================================================
+  function getPreferredTheme() {
+    var saved = null;
+    try {
+      saved = window.localStorage.getItem(LS_THEME_KEY);
+    } catch (e) {
+      saved = null;
+    }
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
+    }
+    return 'light';
+  }
+
+  function applyTheme(theme) {
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    var btn = document.getElementById('theme-toggle-btn');
+    if (btn) {
+      var sunSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+      var moonSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      btn.innerHTML = theme === 'dark'
+        ? sunSvg + '<span>Sáng</span>'
+        : moonSvg + '<span>Tối</span>';
+      btn.setAttribute('aria-label', theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối');
+      btn.setAttribute('title', theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối');
+    }
+    refreshAllChartsTheme();
+  }
+
+  function toggleTheme() {
+    var isDark = document.documentElement.classList.contains('dark');
+    var next = isDark ? 'light' : 'dark';
+    try {
+      window.localStorage.setItem(LS_THEME_KEY, next);
+    } catch (e) {
+      // Bỏ qua
+    }
+    applyTheme(next);
+  }
+
+  function getChartColors() {
+    var isDark = document.documentElement.classList.contains('dark');
+    return {
+      isDark: isDark,
+      text: isDark ? '#cbd5e1' : '#475569',
+      title: isDark ? '#f1f5f9' : '#0f172a',
+      grid: isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.07)',
+      tooltipBg: isDark ? '#0f172a' : '#1e293b',
+      tooltipBorder: isDark ? '#334155' : '#0f172a',
+      // Enterprise Navy/Blue + Emerald + Amber + Slate palette
+      palette: [
+        isDark ? '#3b82f6' : '#1d4ed8', // Primary Blue
+        isDark ? '#38bdf8' : '#0284c7', // Sky Blue
+        isDark ? '#22c55e' : '#16a34a', // Emerald Green
+        isDark ? '#f59e0b' : '#d97706', // Amber Warning
+        isDark ? '#94a3b8' : '#64748b', // Slate Neutral
+        isDark ? '#ef4444' : '#dc2626'  // Crimson Danger
+      ]
+    };
+  }
+
+  function renderChart(canvasId, configFactory) {
+    var canvas = document.getElementById(canvasId);
+    if (!canvas || typeof window.Chart === 'undefined') return null;
+
+    if (chartRegistry[canvasId] && chartRegistry[canvasId].instance) {
+      chartRegistry[canvasId].instance.destroy();
+    }
+
+    var palette = getChartColors();
+    var config = configFactory(palette);
+    config.options = config.options || {};
+    config.options.responsive = true;
+    config.options.maintainAspectRatio = false;
+    config.options.plugins = config.options.plugins || {};
+    config.options.plugins.tooltip = Object.assign({
+      backgroundColor: palette.tooltipBg,
+      titleColor: '#f8fafc',
+      bodyColor: '#e2e8f0',
+      borderColor: palette.tooltipBorder,
+      borderWidth: 1,
+      padding: 10,
+      cornerRadius: 6
+    }, config.options.plugins.tooltip || {});
+
+    var instance = new window.Chart(canvas.getContext('2d'), config);
+    chartRegistry[canvasId] = {
+      factory: configFactory,
+      instance: instance
+    };
+    return instance;
+  }
+
+  function destroyChart(canvasId) {
+    if (chartRegistry[canvasId] && chartRegistry[canvasId].instance) {
+      chartRegistry[canvasId].instance.destroy();
+      delete chartRegistry[canvasId];
+    }
+  }
+
+  function refreshAllChartsTheme() {
+    Object.keys(chartRegistry).forEach(function (id) {
+      var entry = chartRegistry[id];
+      if (entry && entry.factory) {
+        renderChart(id, entry.factory);
+      }
+    });
+  }
+
+  // =========================================================================
+  // Auth & Session
+  // =========================================================================
+  function getSession() {
+    try {
+      var raw = window.localStorage.getItem(LS_SESSION_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.userId) return null;
+      var user = getData().getUsers().find(function (u) { return u.id === parsed.userId; });
+      if (!user || user.status === 'LOCKED') {
+        window.localStorage.removeItem(LS_SESSION_KEY);
+        return null;
+      }
+      return user;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function login(username, password) {
+    // [API] POST /api/auth/login.php
+    var u = (username || '').trim();
+    var p = (password || '').trim();
+    if (!u || !p) {
+      return { ok: false, message: 'Vui lòng nhập đầy đủ thông tin đăng nhập' };
+    }
+    var users = getData().getUsers();
+    var found = users.find(function (item) { return item.username === u; });
+    if (!found || found.password_hash !== p) {
+      return { ok: false, message: 'Tên đăng nhập hoặc mật khẩu không đúng' };
+    }
+    if (found.status === 'LOCKED') {
+      return { ok: false, message: 'Tài khoản đã bị khóa, vui lòng liên hệ Quản lý chuỗi cửa hàng' };
+    }
+
+    var sessionObj = {
+      userId: found.id,
+      username: found.username,
+      role: found.role,
+      branch_id: found.branch_id,
+      loggedInAt: new Date().toISOString()
+    };
+    try {
+      window.localStorage.setItem(LS_SESSION_KEY, JSON.stringify(sessionObj));
+    } catch (e) {
+      // Bỏ qua
+    }
+    return { ok: true, user: found };
+  }
+
+  function clearSession() {
+    try {
+      window.localStorage.removeItem(LS_SESSION_KEY);
+    } catch (e) {
+      // Bỏ qua
+    }
+  }
+
+  function getDashboardPath(role, rootPrefix) {
+    var prefix = rootPrefix !== undefined ? rootPrefix : currentRootPrefix;
+    return role === 'CHAIN_MANAGER'
+      ? prefix + 'src/pages/chain/dashboard.html'
+      : prefix + 'src/pages/branch/dashboard.html';
+  }
+
+  function requireAuth(expectedRole, rootPrefix) {
+    currentRootPrefix = rootPrefix || '../../';
+    var user = getSession();
+    if (!user) {
+      window.location.replace(currentRootPrefix + 'index.html');
+      return null;
+    }
+    if (expectedRole && user.role !== expectedRole) {
+      window.location.replace(getDashboardPath(user.role, currentRootPrefix));
+      return null;
+    }
+    return user;
+  }
+
+  // =========================================================================
+  // Formatters & Helpers
+  // =========================================================================
+  function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatNumber(val) {
+    var n = Number(val || 0);
+    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function formatDecimal(val, digits) {
+    var d = digits === undefined ? 1 : digits;
+    var n = Number(val || 0);
+    return n.toFixed(d).replace('.', ',');
+  }
+
+  function formatVND(amount) {
+    var n = Math.round(Number(amount || 0));
+    var sign = n < 0 ? '-' : '';
+    var absStr = Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return sign + absStr + ' ₫';
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '—';
+    var clean = String(dateStr).slice(0, 10);
+    var parts = clean.split('-');
+    if (parts.length !== 3) return dateStr;
+    return parts[2] + '/' + parts[1] + '/' + parts[0];
+  }
+
+  function getInitials(fullName) {
+    var parts = (fullName || 'U').trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function getBranchName(branchId) {
+    if (!branchId) return 'Toàn chuỗi';
+    var b = getData().branches.find(function (x) { return x.id === Number(branchId); });
+    return b ? b.name : 'Chi nhánh #' + branchId;
+  }
+
+  function getBranchAddress(branchId) {
+    var b = getData().branches.find(function (x) { return x.id === Number(branchId); });
+    return b ? b.address : '—';
+  }
+
+  function getCategoryName(categoryId) {
+    var c = getData().categories.find(function (x) { return x.id === Number(categoryId); });
+    return c ? c.name : '—';
+  }
+
+  function getProductById(productId) {
+    return getData().products.find(function (x) { return x.id === Number(productId); }) || null;
+  }
+
+  // =========================================================================
+  // Pagination Helper
+  // =========================================================================
+  function paginateList(items, page, pageSize) {
+    var size = pageSize || 8;
+    var total = items.length;
+    var totalPages = Math.max(1, Math.ceil(total / size));
+    var safePage = Math.min(Math.max(1, page || 1), totalPages);
+    var start = (safePage - 1) * size;
+    return {
+      rows: items.slice(start, start + size),
+      page: safePage,
+      pageSize: size,
+      total: total,
+      totalPages: totalPages,
+      startIdx: total === 0 ? 0 : start + 1,
+      endIdx: Math.min(total, start + size)
+    };
+  }
+
+  function renderPagination(paged, keyPrefix) {
+    if (paged.total <= paged.pageSize) {
+      return paged.total > 0
+        ? '<div class="pagination-bar"><span>Hiển thị ' + paged.total + ' / ' + paged.total + ' mục</span></div>'
+        : '';
+    }
+    var btns = '';
+    btns += '<button type="button" class="page-btn" data-pg-prefix="' + keyPrefix + '" data-pg="' + (paged.page - 1) + '"' + (paged.page <= 1 ? ' disabled' : '') + '>Trước</button>';
+    for (var p = 1; p <= paged.totalPages; p++) {
+      if (paged.totalPages > 7 && p > 2 && p < paged.totalPages - 1 && Math.abs(p - paged.page) > 1) {
+        if (p === 3 || p === paged.totalPages - 2) {
+          btns += '<span class="text-muted" style="padding:0 4px;">…</span>';
+        }
+        continue;
+      }
+      btns += '<button type="button" class="page-btn' + (p === paged.page ? ' active' : '') + '" data-pg-prefix="' + keyPrefix + '" data-pg="' + p + '">' + p + '</button>';
+    }
+    btns += '<button type="button" class="page-btn" data-pg-prefix="' + keyPrefix + '" data-pg="' + (paged.page + 1) + '"' + (paged.page >= paged.totalPages ? ' disabled' : '') + '>Sau</button>';
+
+    return (
+      '<div class="pagination-bar">' +
+        '<span>Hiển thị ' + paged.startIdx + '–' + paged.endIdx + ' trên tổng ' + paged.total + ' mục</span>' +
+        '<div class="pagination-controls">' + btns + '</div>' +
+      '</div>'
+    );
+  }
+
+  function bindPagination(keyPrefix, onChange) {
+    document.querySelectorAll('.page-btn[data-pg-prefix="' + keyPrefix + '"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var next = Number(btn.getAttribute('data-pg'));
+        if (!isNaN(next) && next >= 1) onChange(next);
+      });
+    });
+  }
+
+  // =========================================================================
+  // Business Calculations (computed directly from ERD records)
+  // =========================================================================
+  function filterSales(opts) {
+    var o = opts || {};
+    var D = getData();
+    return D.sales_records.filter(function (r) {
+      if (o.branchId && r.branch_id !== Number(o.branchId)) return false;
+      if (o.branchIds && o.branchIds.indexOf(r.branch_id) === -1) return false;
+      if (o.fromDate && r.sale_date < o.fromDate) return false;
+      if (o.toDate && r.sale_date > o.toDate) return false;
+      if (o.productId && r.product_id !== Number(o.productId)) return false;
+      if (o.categoryId) {
+        var prod = getProductById(r.product_id);
+        if (!prod || prod.category_id !== Number(o.categoryId)) return false;
+      }
+      return true;
+    });
+  }
+
+  function summarizeSales(records) {
+    var revenue = 0;
+    var cost = 0;
+    var qty = 0;
+    for (var i = 0; i < records.length; i++) {
+      var r = records[i];
+      revenue += r.quantity * r.unit_price;
+      cost += r.quantity * r.unit_cost;
+      qty += r.quantity;
+    }
+    return {
+      revenue: revenue,
+      cost: cost,
+      profit: revenue - cost,
+      quantity: qty
+    };
+  }
+
+  function getInventoryAlerts(branchId) {
+    var D = getData();
+    var targetBranches = branchId
+      ? D.branches.filter(function (b) { return b.id === Number(branchId); })
+      : D.branches;
+
+    var lowStock = [];
+    var nearExpiry = [];
+
+    targetBranches.forEach(function (b) {
+      D.products.forEach(function (p) {
+        var lots = D.storage.filter(function (s) {
+          return s.branch_id === b.id && s.product_id === p.id;
+        });
+        var totalQty = lots.reduce(function (sum, l) { return sum + l.qty_remaining; }, 0);
+        if (totalQty < p.min_stock) {
+          lowStock.push({
+            branch_id: b.id,
+            branch_name: b.name,
+            product_id: p.id,
+            product_code: p.code,
+            product_name: p.name,
+            category_id: p.category_id,
+            unit: p.unit,
+            qty_remaining: totalQty,
+            min_stock: p.min_stock,
+            shortage: p.min_stock - totalQty
+          });
+        }
+        lots.forEach(function (lot) {
+          var daysLeft = D.diffDays(D.AS_OF_DATE, lot.expiry_date);
+          if (daysLeft <= 30) {
+            nearExpiry.push({
+              branch_id: b.id,
+              branch_name: b.name,
+              product_id: p.id,
+              product_code: p.code,
+              product_name: p.name,
+              lot_code: lot.code,
+              import_date: lot.import_date,
+              expiry_date: lot.expiry_date,
+              qty_remaining: lot.qty_remaining,
+              days_left: daysLeft
+            });
+          }
+        });
+      });
+    });
+
+    nearExpiry.sort(function (a, b) { return a.days_left - b.days_left; });
+    lowStock.sort(function (a, b) { return b.shortage - a.shortage; });
+
+    return {
+      lowStock: lowStock,
+      nearExpiry: nearExpiry,
+      totalCount: lowStock.length + nearExpiry.length
+    };
+  }
+
+  // =========================================================================
+  // UI Feedback: Toast, Modal, Detail Drawer, Confirm, Empty State
+  // =========================================================================
+  function showToast(message, type) {
+    var container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.className = 'toast-container';
+      document.body.appendChild(container);
+    }
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3200);
+  }
+
+  function closeModal() {
+    var existing = document.getElementById('app-modal-backdrop');
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+  }
+
+  function showModal(opts) {
+    closeModal();
+    var backdrop = document.createElement('div');
+    backdrop.id = 'app-modal-backdrop';
+    backdrop.className = 'modal-backdrop';
+    backdrop.innerHTML =
+      '<div class="modal-box" role="dialog" aria-modal="true">' +
+        '<div class="modal-header">' +
+          '<h3 class="modal-title">' + escapeHtml(opts.title || '') + '</h3>' +
+          '<button type="button" class="icon-btn" id="modal-close-x" aria-label="Đóng">✕</button>' +
+        '</div>' +
+        '<div class="modal-body" id="modal-body-slot"></div>' +
+        '<div class="modal-footer" id="modal-footer-slot"></div>' +
+      '</div>';
+
+    document.body.appendChild(backdrop);
+
+    var bodySlot = document.getElementById('modal-body-slot');
+    if (typeof opts.bodyHtml === 'string') {
+      bodySlot.innerHTML = opts.bodyHtml;
+    }
+
+    var footerSlot = document.getElementById('modal-footer-slot');
+    if (opts.footerHtml) {
+      footerSlot.innerHTML = opts.footerHtml;
+    } else {
+      footerSlot.innerHTML = '<button type="button" class="btn btn-secondary" id="modal-ok-close">Đóng</button>';
+      document.getElementById('modal-ok-close').addEventListener('click', closeModal);
+    }
+
+    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+    backdrop.addEventListener('click', function (e) {
+      if (e.target === backdrop) closeModal();
+    });
+
+    if (typeof opts.onMount === 'function') {
+      opts.onMount(backdrop);
+    }
+  }
+
+  function closeDrawer() {
+    var existing = document.getElementById('app-drawer-backdrop');
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+  }
+
+  function openDrawer(opts) {
+    closeDrawer();
+    var backdrop = document.createElement('div');
+    backdrop.id = 'app-drawer-backdrop';
+    backdrop.className = 'drawer-backdrop';
+    backdrop.innerHTML =
+      '<aside class="drawer-panel" role="dialog" aria-modal="true">' +
+        '<div class="drawer-header">' +
+          '<div>' +
+            '<h3 class="drawer-title">' + escapeHtml(opts.title || '') + '</h3>' +
+            (opts.subtitle ? '<div class="drawer-subtitle">' + escapeHtml(opts.subtitle) + '</div>' : '') +
+          '</div>' +
+          '<button type="button" class="icon-btn" id="drawer-close-x" aria-label="Đóng">✕</button>' +
+        '</div>' +
+        '<div class="drawer-body" id="drawer-body-slot"></div>' +
+        '<div class="drawer-footer" id="drawer-footer-slot"></div>' +
+      '</aside>';
+
+    document.body.appendChild(backdrop);
+
+    var bodySlot = document.getElementById('drawer-body-slot');
+    if (typeof opts.bodyHtml === 'string') {
+      bodySlot.innerHTML = opts.bodyHtml;
+    }
+
+    var footerSlot = document.getElementById('drawer-footer-slot');
+    if (opts.footerHtml) {
+      footerSlot.innerHTML = opts.footerHtml;
+    } else {
+      footerSlot.innerHTML = '<button type="button" class="btn btn-secondary" id="drawer-ok-close">Đóng</button>';
+      document.getElementById('drawer-ok-close').addEventListener('click', closeDrawer);
+    }
+
+    document.getElementById('drawer-close-x').addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', function (e) {
+      if (e.target === backdrop) closeDrawer();
+    });
+
+    if (typeof opts.onMount === 'function') {
+      opts.onMount(backdrop);
+    }
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      closeModal();
+      closeDrawer();
+    }
+  });
+
+  function showConfirm(opts) {
+    showModal({
+      title: opts.title || 'Xác nhận thao tác',
+      bodyHtml: '<p style="margin:0;color:var(--text-secondary);">' + escapeHtml(opts.message || '') + '</p>',
+      footerHtml:
+        '<button type="button" class="btn btn-secondary" id="confirm-cancel-btn">' + escapeHtml(opts.cancelText || 'Hủy') + '</button>' +
+        '<button type="button" class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" id="confirm-ok-btn">' + escapeHtml(opts.confirmText || 'Xác nhận') + '</button>',
+      onMount: function () {
+        document.getElementById('confirm-cancel-btn').addEventListener('click', closeModal);
+        document.getElementById('confirm-ok-btn').addEventListener('click', function () {
+          closeModal();
+          if (typeof opts.onConfirm === 'function') opts.onConfirm();
+        });
+      }
+    });
+  }
+
+  function renderEmptyState(title, desc, actionHtml) {
+    return (
+      '<div class="empty-state">' +
+        '<div class="empty-state-title">' + escapeHtml(title || 'Không có dữ liệu') + '</div>' +
+        (desc ? '<div class="empty-state-desc">' + escapeHtml(desc) + '</div>' : '') +
+        (actionHtml || '') +
+      '</div>'
+    );
+  }
+
+  function renderAlertBanner(type, message) {
+    return '<div class="alert-banner ' + escapeHtml(type) + '" role="alert"><span>' + escapeHtml(message) + '</span></div>';
+  }
+
+  // =========================================================================
+  // Navigation & Shared App Shell
+  // =========================================================================
+  var BRANCH_NAV = [
+    {
+      group: 'Tổng quan & Giám sát',
+      items: [
+        { key: 'branch_dashboard', label: 'Dashboard chi nhánh', href: 'dashboard.html', icon: 'home' },
+        { key: 'branch_alerts', label: 'Cảnh báo tồn kho', href: 'alerts.html', icon: 'bell' },
+        { key: 'branch_inventory', label: 'Theo dõi tồn kho', href: 'inventory.html', icon: 'box' }
+      ]
+    },
+    {
+      group: 'Dữ liệu đầu vào',
+      items: [
+        { key: 'branch_import_storage', label: 'Import nhập hàng', href: 'import-storage.html', icon: 'upload' },
+        { key: 'branch_import_sales', label: 'Import bán hàng', href: 'import-sales.html', icon: 'upload' },
+        { key: 'branch_import_history', label: 'Lịch sử import', href: 'import-history.html', icon: 'history' }
+      ]
+    },
+    {
+      group: 'Kế hoạch nhập hàng',
+      items: [
+        { key: 'branch_replenishment', label: 'Đề xuất nhập hàng AI', href: 'replenishment.html', icon: 'sparkles' }
+      ]
+    }
+  ];
+
+  var CHAIN_NAV = [
+    {
+      group: 'Tổng quan & Tồn kho',
+      items: [
+        { key: 'chain_dashboard', label: 'Dashboard toàn chuỗi', href: 'dashboard.html', icon: 'home' },
+        { key: 'chain_inventory', label: 'Tồn kho toàn chuỗi', href: 'inventory.html', icon: 'box' },
+        { key: 'chain_alerts', label: 'Cảnh báo toàn chuỗi', href: 'alerts.html', icon: 'bell' }
+      ]
+    },
+    {
+      group: 'Phân tích kinh doanh',
+      items: [
+        { key: 'chain_revenue', label: 'Doanh thu chuỗi', href: 'revenue.html', icon: 'chart' },
+        { key: 'chain_product_revenue', label: 'Theo sản phẩm / nhóm', href: 'product-revenue.html', icon: 'layers' },
+        { key: 'chain_sales_performance', label: 'Bán chạy / Bán chậm', href: 'sales-performance.html', icon: 'trend' },
+        { key: 'chain_compare_branches', label: 'So sánh chi nhánh', href: 'compare-branches.html', icon: 'compare' },
+        { key: 'chain_compare_periods', label: 'So sánh hai giai đoạn', href: 'compare-periods.html', icon: 'calendar' }
+      ]
+    },
+    {
+      group: 'AI Dự báo & Đề xuất',
+      items: [
+        { key: 'chain_forecast', label: 'Dự báo nhu cầu (AI)', href: 'forecast.html', icon: 'sparkles' },
+        { key: 'chain_replenishment', label: 'Tạo đề xuất nhập hàng', href: 'replenishment.html', icon: 'clipboard' },
+        { key: 'chain_forecast_compare', label: 'Dự báo vs Thực tế', href: 'forecast-compare.html', icon: 'target' },
+        { key: 'chain_forecast_history', label: 'Lịch sử dự báo', href: 'forecast-history.html', icon: 'history' },
+        { key: 'chain_model_training', label: 'Huấn luyện mô hình AI', href: 'model-training.html', icon: 'cpu' }
+      ]
+    },
+    {
+      group: 'Quản trị hệ thống',
+      items: [
+        { key: 'chain_users', label: 'Tài khoản Chủ chi nhánh', href: 'users.html', icon: 'users' }
+      ]
+    }
+  ];
+
+  function getSvgIcon(name) {
+    var icons = {
+      home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+      bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+      box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+      upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+      history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+      sparkles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
+      chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+      layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+      trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+      compare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+      calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
+      target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+      cpu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>',
+      users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+    };
+    return icons[name] || '';
+  }
+
+  function findNavContext(navGroups, pageKey) {
+    for (var i = 0; i < navGroups.length; i++) {
+      var grp = navGroups[i];
+      for (var j = 0; j < grp.items.length; j++) {
+        if (grp.items[j].key === pageKey) {
+          return { group: grp.group, label: grp.items[j].label };
+        }
+      }
+    }
+    return { group: 'Hệ thống', label: '' };
+  }
+
+  function applySidebarCollapsedState() {
+    var collapsed = false;
+    try {
+      collapsed = window.localStorage.getItem(LS_SIDEBAR_COLLAPSED) === '1';
+    } catch (e) {
+      collapsed = false;
+    }
+    if (collapsed) {
+      document.body.classList.add('sidebar-collapsed');
+    } else {
+      document.body.classList.remove('sidebar-collapsed');
+    }
+  }
+
+  function toggleSidebarCollapse() {
+    var isCollapsed = document.body.classList.toggle('sidebar-collapsed');
+    try {
+      window.localStorage.setItem(LS_SIDEBAR_COLLAPSED, isCollapsed ? '1' : '0');
+    } catch (e) {
+      // Bỏ qua
+    }
+  }
+
+  function renderAppShell(opts) {
+    var pageKey = opts.pageKey;
+    var pageTitle = opts.pageTitle;
+    var expectedRole = opts.expectedRole;
+    var rootPrefix = opts.rootPrefix || '../../';
+
+    var user = requireAuth(expectedRole, rootPrefix);
+    if (!user) return null;
+
+    applySidebarCollapsedState();
+
+    var isChain = user.role === 'CHAIN_MANAGER';
+    var navGroups = isChain ? CHAIN_NAV : BRANCH_NAV;
+    var navMeta = findNavContext(navGroups, pageKey);
+    var roleBase = isChain ? rootPrefix + 'src/pages/chain/' : rootPrefix + 'src/pages/branch/';
+    var scopeLabel = isChain ? 'Toàn chuỗi (4 chi nhánh)' : getBranchName(user.branch_id);
+    var roleText = isChain ? 'Quản lý chuỗi' : 'Chủ chi nhánh';
+
+    var alerts = getInventoryAlerts(isChain ? null : user.branch_id);
+    var previewAlerts = [];
+    alerts.lowStock.slice(0, 3).forEach(function (a) {
+      previewAlerts.push({
+        title: 'Tồn thấp: ' + a.product_name,
+        meta: (isChain ? a.branch_name + ' · ' : '') + 'Còn ' + a.qty_remaining + ' / Tối thiểu ' + a.min_stock
+      });
+    });
+    alerts.nearExpiry.slice(0, 3).forEach(function (a) {
+      previewAlerts.push({
+        title: 'Sắp hết hạn: ' + a.product_name,
+        meta: (isChain ? a.branch_name + ' · ' : '') + 'Lô ' + a.lot_code + ' · Còn ' + a.days_left + ' ngày'
+      });
+    });
+
+    var navHtml = navGroups.map(function (grp) {
+      var links = grp.items.map(function (it) {
+        var activeCls = it.key === pageKey ? ' active' : '';
+        return (
+          '<li>' +
+            '<a class="nav-link' + activeCls + '" href="' + roleBase + it.href + '" title="' + escapeHtml(it.label) + '">' +
+              getSvgIcon(it.icon) +
+              '<span>' + escapeHtml(it.label) + '</span>' +
+            '</a>' +
+          '</li>'
+        );
+      }).join('');
+      return '<div><div class="nav-group-label">' + escapeHtml(grp.group) + '</div><ul class="nav-list">' + links + '</ul></div>';
+    }).join('');
+
+    var bellItemsHtml = previewAlerts.length
+      ? previewAlerts.map(function (item) {
+          return (
+            '<div class="bell-item">' +
+              '<div class="bell-item-title">' + escapeHtml(item.title) + '</div>' +
+              '<div class="bell-item-meta">' + escapeHtml(item.meta) + '</div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
+
+    var rootEl = document.getElementById('app-root');
+    rootEl.innerHTML =
+      '<div class="app-shell">' +
+        '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>' +
+        '<aside class="sidebar" id="app-sidebar">' +
+          '<div class="sidebar-header">' +
+            '<a href="' + roleBase + 'dashboard.html" class="sidebar-brand">' +
+              '<span class="sidebar-brand-mark">S</span>' +
+              '<span class="sidebar-brand-text">S_MARKET</span>' +
+            '</a>' +
+            '<button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên">«</button>' +
+            '<button type="button" class="sidebar-close-btn" id="sidebar-close-btn" aria-label="Đóng menu">✕</button>' +
+          '</div>' +
+          '<div class="sidebar-scope-info">' +
+            '<div>' + escapeHtml(roleText) + '</div>' +
+            '<div class="sidebar-scope-name">' + escapeHtml(scopeLabel) + '</div>' +
+          '</div>' +
+          '<nav class="sidebar-nav" aria-label="Điều hướng chính">' + navHtml + '</nav>' +
+          '<div class="sidebar-footer">' +
+            '<button type="button" class="sidebar-collapse-btn" id="sidebar-expand-btn" title="Mở rộng thanh bên" aria-label="Mở rộng thanh bên">»</button>' +
+          '</div>' +
+        '</aside>' +
+        '<div class="main-wrapper">' +
+          '<header class="top-header">' +
+            '<div class="header-left">' +
+              '<button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Mở menu">☰</button>' +
+              '<div class="page-title-block">' +
+                '<div class="breadcrumb"><span>S_Market</span><span class="breadcrumb-sep">/</span><span>' + escapeHtml(navMeta.group) + '</span><span class="breadcrumb-sep">/</span><span>' + escapeHtml(pageTitle) + '</span></div>' +
+                '<h1 class="page-title">' + escapeHtml(pageTitle) + '</h1>' +
+              '</div>' +
+            '</div>' +
+            '<div class="header-right">' +
+              '<button type="button" class="icon-btn" id="theme-toggle-btn"></button>' +
+              '<div class="bell-wrapper">' +
+                '<button type="button" class="icon-btn" id="bell-toggle-btn" aria-label="Cảnh báo tồn kho" title="Cảnh báo tồn kho">' +
+                  getSvgIcon('bell').replace('<svg ', '<svg width="16" height="16" ') +
+                  '<span class="bell-count">' + alerts.totalCount + '</span>' +
+                '</button>' +
+                '<div class="bell-dropdown hidden" id="bell-dropdown">' +
+                  '<div class="bell-dropdown-header">' +
+                    '<span>Cảnh báo tồn kho (' + alerts.totalCount + ')</span>' +
+                  '</div>' +
+                  '<div class="bell-dropdown-list">' + bellItemsHtml + '</div>' +
+                  '<div class="bell-dropdown-footer">' +
+                    '<a href="' + roleBase + 'alerts.html">Xem tất cả cảnh báo</a>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="user-chip">' +
+                '<div class="user-avatar">' + escapeHtml(getInitials(user.full_name)) + '</div>' +
+                '<div class="user-meta">' +
+                  '<div class="user-name">' + escapeHtml(user.full_name) + '</div>' +
+                  '<div class="user-role">' + escapeHtml(roleText) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="logout-btn">Đăng xuất</button>' +
+            '</div>' +
+          '</header>' +
+          '<main class="main-content" id="page-content"></main>' +
+        '</div>' +
+      '</div>';
+
+    applyTheme(getPreferredTheme());
+
+    var sidebar = document.getElementById('app-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    document.getElementById('mobile-menu-btn').addEventListener('click', function () {
+      sidebar.classList.add('open');
+      backdrop.classList.add('open');
+    });
+    function closeMobileDrawer() {
+      sidebar.classList.remove('open');
+      backdrop.classList.remove('open');
+    }
+    document.getElementById('sidebar-close-btn').addEventListener('click', closeMobileDrawer);
+    backdrop.addEventListener('click', closeMobileDrawer);
+
+    document.getElementById('sidebar-collapse-btn').addEventListener('click', toggleSidebarCollapse);
+    document.getElementById('sidebar-expand-btn').addEventListener('click', toggleSidebarCollapse);
+    document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+
+    var bellBtn = document.getElementById('bell-toggle-btn');
+    var bellDropdown = document.getElementById('bell-dropdown');
+    bellBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      bellDropdown.classList.toggle('hidden');
+    });
+    document.addEventListener('click', function (e) {
+      if (!bellDropdown.contains(e.target) && !bellBtn.contains(e.target)) {
+        bellDropdown.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', function () {
+      showConfirm({
+        title: 'Xác nhận đăng xuất',
+        message: 'Bạn có chắc chắn muốn đăng xuất khỏi hệ thống S_Market?',
+        confirmText: 'Đăng xuất',
+        danger: true,
+        onConfirm: function () {
+          clearSession();
+          window.location.href = rootPrefix + 'index.html';
+        }
+      });
+    });
+
+    return {
+      user: user,
+      container: document.getElementById('page-content')
+    };
+  }
+
+  applyTheme(getPreferredTheme());
+
+  window.SMarketApp = {
+    getPreferredTheme: getPreferredTheme,
+    applyTheme: applyTheme,
+    toggleTheme: toggleTheme,
+    getChartColors: getChartColors,
+    renderChart: renderChart,
+    destroyChart: destroyChart,
+    getSession: getSession,
+    login: login,
+    clearSession: clearSession,
+    getDashboardPath: getDashboardPath,
+    requireAuth: requireAuth,
+    renderAppShell: renderAppShell,
+    escapeHtml: escapeHtml,
+    formatNumber: formatNumber,
+    formatDecimal: formatDecimal,
+    formatVND: formatVND,
+    formatDate: formatDate,
+    getBranchName: getBranchName,
+    getBranchAddress: getBranchAddress,
+    getCategoryName: getCategoryName,
+    getProductById: getProductById,
+    paginateList: paginateList,
+    renderPagination: renderPagination,
+    bindPagination: bindPagination,
+    filterSales: filterSales,
+    summarizeSales: summarizeSales,
+    getInventoryAlerts: getInventoryAlerts,
+    showToast: showToast,
+    showModal: showModal,
+    closeModal: closeModal,
+    openDrawer: openDrawer,
+    closeDrawer: closeDrawer,
+    showConfirm: showConfirm,
+    renderEmptyState: renderEmptyState,
+    renderAlertBanner: renderAlertBanner
+  };
+})(window, document);
