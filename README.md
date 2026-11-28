@@ -4,116 +4,150 @@ Hệ thống hỗ trợ quản lý chuỗi bán lẻ đa chi nhánh, kiểm soá
 
 ---
 
-## 1. Cấu Trúc Dự Án (Project Structure)
+## 1. Yêu Cầu Môi Trường (System Requirements)
+
+- **PHP**: 8.2+ (có extensions: `pdo_mysql`, `mbstring`, `openssl`, `curl`)
+- **Composer**: 2.x
+- **Node.js**: v18+ (khuyến nghị v20+) & **NPM**: v9+
+- **XAMPP / MySQL**: Port mặc định `3306`
+
+---
+
+## 2. Hướng Dẫn Cài Đặt & Chạy Dự Án (Dành Cho Thành Viên Nhóm)
+
+### Bước 1: Clone mã nguồn về máy
+```bash
+git clone https://github.com/Lamalee/SMSystem.git
+cd SMSystem
+```
+
+---
+
+### Bước 2: Thiết lập Backend (Laravel Framework)
+
+1. **Khởi động MySQL trên XAMPP:**
+   - Mở ứng dụng **XAMPP Control Panel** và bấm **Start** tại mục **MySQL** (cổng 3306).
+
+2. **Cài đặt dependencies PHP:**
+   ```bash
+   cd backend
+   composer install
+   ```
+
+3. **Cấu hình file môi trường `.env`:**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
+   *(Kiểm tra các thông số kết nối CSDL trong file `backend/.env`: `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_DATABASE=s_market`, `DB_USERNAME=root`, `DB_PASSWORD=`)*.
+
+4. **Tạo Database và khởi tạo dữ liệu mẫu (Migrations & Seeders):**
+   ```bash
+   # Tạo database s_market trên MySQL (nếu chưa có)
+   # Sau đó chạy migrations và seed tài khoản mặc định:
+   php artisan migrate --seed
+   ```
+
+5. **Khởi chạy Server Backend API:**
+   ```bash
+   php artisan serve --port=8000
+   ```
+   *Backend API sẽ chạy tại: `http://127.0.0.1:8000`*
+
+---
+
+### Bước 3: Thiết lập Frontend (Vite & Vanilla JS)
+
+Mở một cửa sổ Terminal mới tại thư mục gốc của dự án (`s_market/`):
+
+1. **Cài đặt dependencies Node.js:**
+   ```bash
+   npm install
+   ```
+
+2. **Khởi chạy Frontend Development Server:**
+   ```bash
+   npm run dev
+   ```
+   *Frontend sẽ chạy tại: `http://localhost:3000`*
+
+3. **Truy cập ứng dụng:**
+   - Mở trình duyệt truy cập: `http://localhost:3000`
+   - Bấm **"Đăng nhập"** để vào hệ thống.
+
+---
+
+## 3. Tài Khoản Mặc Định Đăng Nhập Hệ Thống
+
+| Vai trò | Tên đăng nhập | Mật khẩu | Phạm vi quyền hạn |
+|---|---|---|---|
+| **Chủ chi nhánh (Quận 1)** | `chunhanh` | `123456` | Quản lý kho, cảnh báo date, doanh thu Chi nhánh Quận 1 |
+| **Quản lý chuỗi cửa hàng** | `quanly` | `123456` | Toàn quyền quản lý 4 chi nhánh, tài khoản, doanh thu chuỗi |
+| **Tài khoản bị khóa (Test)** | `chinhanh4_khoa` | `123456` | Bị từ chối truy cập (phục vụ kiểm thử bảo mật) |
+
+---
+
+## 4. Chạy Kiểm Thử Tự Động (Automated Tests)
+
+Hệ thống đã xây dựng sẵn bộ **29 Test Cases tự động** kiểm thử toàn bộ API từ Xác thực, Import, Tồn kho, Cảnh báo, Doanh thu đến Quản lý Chi nhánh:
+
+```bash
+cd backend
+php artisan test
+```
+
+**Kết quả mong đợi:** Tất cả **29/29 tests (139 assertions)** đều hiển thị nhãn xanh **PASS** (100% thành công).
+
+---
+
+## 5. Cấu Trúc Thư Mục Dự Án
 
 ```text
 S_Market/
-├── src/
+├── backend/                         # Backend Laravel API & Business Logic
+│   ├── app/
+│   │   ├── Http/Controllers/Api/    # AuthController, UserController, BranchController, ImportController, InventoryController, AnalyticsController
+│   │   ├── Models/                  # 16 Eloquent Models (Branch, Product, Storage, SalesRecord, User,...)
+│   │   ├── Repositories/            # UserRepository
+│   │   └── Services/                # AuthService, UserService, ImportService, InventoryService, AnalyticsService
+│   ├── database/
+│   │   ├── migrations/              # 17 migrations kiến trúc CSDL chuẩn hóa
+│   │   └── seeders/                 # DatabaseSeeder (tài khoản, danh mục, sản phẩm, chi nhánh)
+│   ├── routes/api.php               # Hợp đồng API Sanctum & Role Middlewares
+│   └── tests/Feature/               # Bộ 29 automated feature test cases
+│
+├── src/                             # Mã nguồn Frontend
 │   ├── assets/
-│   │   ├── css/
-│   │   │   └── style.css            # Hệ thống CSS design system & dark mode
+│   │   ├── css/style.css            # Design System (dashboard-design, animations, dark mode)
 │   │   └── js/
-│   │       ├── app.js               # Shell, navigation, auth helper, chart helpers
-│   │       ├── data.js              # Mock database & seed data ban đầu
-│   │       └── pages.js             # Bộ điều khiển render cho 21 màn hình
+│   │       ├── app.js               # Shell, navigation, sidebar toggle, logo, bell notifications
+│   │       ├── data.js              # Cấu hình dữ liệu nền tảng
+│   │       └── pages.js             # Bộ điều khiển render cho 21 màn hình chức năng
 │   └── pages/
-│       ├── branch/                  # Giao diện dành cho Chủ chi nhánh (7 trang)
-│       │   ├── alerts.html          # Cảnh báo tồn kho / cận date
-│       │   ├── dashboard.html       # Tổng quan chi nhánh
-│       │   ├── import-history.html  # Lịch sử import dữ liệu
-│       │   ├── import-sales.html    # Import giao dịch bán lẻ
-│       │   ├── import-storage.html  # Import nhập kho theo lô
-│       │   ├── inventory.html       # Quản lý tồn kho theo hạn sử dụng
-│       │   └── replenishment.html  # Đề xuất nhập hàng AI
-│       └── chain/                   # Giao diện dành cho Quản lý chuỗi (14 trang)
-│           ├── alerts.html          # Cảnh báo toàn chuỗi
-│           ├── compare-branches.html# So sánh chỉ số giữa các chi nhánh
-│           ├── compare-periods.html # So sánh doanh thu theo kỳ
-│           ├── dashboard.html       # Tổng quan toàn chuỗi
-│           ├── forecast-compare.html# Đối chiếu dự báo vs thực tế
-│           ├── forecast-history.html# Lịch sử dự báo nhu cầu
-│           ├── forecast.html        # Khởi tạo mô hình dự báo AI
-│           ├── inventory.html       # Tồn kho hợp nhất toàn chuỗi
-│           ├── model-training.html  # Huấn luyện & đánh giá model
-│           ├── product-revenue.html # Doanh thu theo sản phẩm & nhóm
-│           ├── replenishment.html  # Kế hoạch điều chuyển / nhập hàng
-│           ├── revenue.html         # Báo cáo doanh thu chuỗi
-│           ├── sales-performance.html# Phân tích hàng bán chạy / chậm
-│           └── users.html           # Quản lý tài khoản chủ chi nhánh
+│       ├── branch/                  # Giao diện Chủ chi nhánh (7 trang)
+│       └── chain/                   # Giao diện Quản lý chuỗi (14 trang)
 │
-├── public/
-│   └── assets/                      # Tài nguyên tĩnh phục vụ trực tiếp
+├── docs/                            # Tài liệu phân tích và nghiệp vụ
+│   ├── requirements/                # 01_PROJECT_OVERVIEW, 03_REQUIREMENTS_AND_WORKFLOWS
+│   ├── database/
+│   │   ├── import_templates/        # File CSV mẫu chuẩn (test_nhap_kho, test_ban_hang)
+│   │   └── CSV_IMPORT_SPECIFICATION.md
+│   └── development/
+│       ├── 09_TASKS.md              # Bảng tiến độ 26 Use Cases (Đã xong 20/26)
+│       ├── NOTE_PENDING_USECASES_BATCH_5.md # Danh sách 6 Use Case AI còn lại
+│       ├── TEST_CASES_BATCH_2_AND_3.md      # Hướng dẫn test Đợt 2 & 3 theo từng Role
+│       └── TEST_CASES_BATCH_4.md            # Hướng dẫn test Đợt 4 theo từng Role
 │
-├── docs/                            # Tài liệu phân tích và kiến trúc hệ thống
-│   ├── requirements/                # Yêu cầu bài toán & ca sử dụng
-│   │   ├── 01_PROJECT_OVERVIEW.md
-│   │   └── 03_REQUIREMENTS_AND_WORKFLOWS.md
-│   ├── architecture/                # Kiến trúc hệ thống & hợp đồng API
-│   │   ├── 02_TECH_STACK_AND_DECISIONS.md
-│   │   └── 05_API_CONTRACT.md
-│   ├── database/                    # Thiết kế dữ liệu MySQL
-│   │   └── 04_DATABASE_DESIGN.md
-│   ├── ui-ux/                       # Hướng dẫn thiết kế giao diện
-│   │   └── 06_UI_UX_GUIDELINES.md
-│   └── development/                 # Quy chuẩn lập trình & lộ trình
-│       ├── 07_CODING_AND_SECURITY_RULES.md
-│       ├── 08_IMPLEMENTATION_ROADMAP.md
-│       ├── 09_TASKS.md
-│       └── 10_AGENT_SKILLS.md
-│
-├── .env.example                     # Mẫu cấu hình môi trường
-├── .gitignore                       # Cấu hình bỏ qua tệp tin Git
-├── AGENTS.md                        # Quy tắc bắt buộc cho AI coding agents
-├── index.html                       # Trang đăng nhập & điều hướng chính
-├── package.json                     # Quản lý thư viện và script
-├── tsconfig.json                    # Cấu hình TypeScript
-└── vite.config.ts                   # Cấu hình đóng gói Vite
+├── index.html                       # Trang chủ giới thiệu nền tảng S_Market
+├── login.html                       # Trang đăng nhập chuẩn hóa tối giản
+├── package.json                     # Scripts & cấu hình Vite
+└── README.md                        # Hướng dẫn triển khai dự án
 ```
 
 ---
 
-## 2. Hướng Dẫn Cài Đặt & Khởi Chạy
-
-### Yêu Cầu Môi Trường
-- **Node.js**: v18+ (khuyến nghị v20+)
-- **NPM**: v9+
-- **XAMPP / MySQL**: Phục vụ giai đoạn triển khai cơ sở dữ liệu tiếp theo
-
-### Cài Đặt Thư Viện
-```bash
-npm install
-```
-
-### Chạy Bản Phát Triển (Development Server)
-```bash
-npm run dev
-```
-Truy cập ứng dụng tại `http://localhost:3000`.
-
-### Đóng Gói Ứng Dụng (Production Build)
+## 6. Lệnh Đóng Gói (Production Build)
 ```bash
 npm run build
 ```
-Kết quả build được tạo trong thư mục `dist/`.
-
----
-
-## 3. Tài Khoản Thử Nghiệm (Demo Accounts)
-
-Hệ thống tích hợp sẵn nút bấm điền nhanh tài khoản tại trang đăng nhập:
-
-| Vai trò | Tên đăng nhập | Mật khẩu | Phạm vi truy cập |
-|---|---|---|---|
-| **Chủ chi nhánh** | `chunhanh` | `123456` | Chi nhánh Quận 1 (dữ liệu theo chi nhánh) |
-| **Quản lý chuỗi** | `quanly` | `123456` | Toàn bộ 4 chi nhánh trong hệ thống |
-
----
-
-## 4. Quy Tắc Phát Triển Dành Cho Lập Trình Viên & AI Agents
-
-Trước khi thực hiện bất kỳ chỉnh sửa nào trên mã nguồn, vui lòng đọc kỹ:
-1. `AGENTS.md`: Nguyên tắc và ràng buộc bất biến (Audit trước, không rewrite toàn bộ, bảo vệ an toàn dữ liệu).
-2. `docs/requirements/01_PROJECT_OVERVIEW.md` & `docs/requirements/03_REQUIREMENTS_AND_WORKFLOWS.md`: Nghiệp vụ cốt lõi.
-3. `docs/architecture/02_TECH_STACK_AND_DECISIONS.md`: Định hướng kiến trúc backend và phân tầng.
-4. `docs/database/04_DATABASE_DESIGN.md`: Thiết kế database logic.
-5. `docs/development/08_IMPLEMENTATION_ROADMAP.md`: Thứ tự thực hiện các giai đoạn tiếp theo.
+Sản phẩm đóng gói tĩnh sẽ được tạo trong thư mục `dist/`.

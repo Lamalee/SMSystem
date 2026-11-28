@@ -805,6 +805,8 @@
     return { group: 'Hệ thống', label: '' };
   }
 
+  var LS_BELL_READ_PREFIX = 'smarket_bell_read_';
+
   function applySidebarCollapsedState() {
     var collapsed = false;
     try {
@@ -812,10 +814,21 @@
     } catch (e) {
       collapsed = false;
     }
+    var collapseBtn = document.getElementById('sidebar-collapse-btn');
     if (collapsed) {
       document.body.classList.add('sidebar-collapsed');
+      if (collapseBtn) {
+        collapseBtn.innerHTML = '»';
+        collapseBtn.title = 'Mở rộng thanh bên';
+        collapseBtn.setAttribute('aria-label', 'Mở rộng thanh bên');
+      }
     } else {
       document.body.classList.remove('sidebar-collapsed');
+      if (collapseBtn) {
+        collapseBtn.innerHTML = '«';
+        collapseBtn.title = 'Thu gọn thanh bên';
+        collapseBtn.setAttribute('aria-label', 'Thu gọn thanh bên');
+      }
     }
   }
 
@@ -825,6 +838,12 @@
       window.localStorage.setItem(LS_SIDEBAR_COLLAPSED, isCollapsed ? '1' : '0');
     } catch (e) {
       // Bỏ qua
+    }
+    var collapseBtn = document.getElementById('sidebar-collapse-btn');
+    if (collapseBtn) {
+      collapseBtn.innerHTML = isCollapsed ? '»' : '«';
+      collapseBtn.title = isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
+      collapseBtn.setAttribute('aria-label', isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên');
     }
   }
 
@@ -847,6 +866,9 @@
     var roleText = isChain ? 'Quản lý chuỗi' : 'Chủ chi nhánh';
 
     var alerts = getInventoryAlerts(isChain ? null : user.branch_id);
+    var bellReadStorageKey = LS_BELL_READ_PREFIX + (isChain ? 'chain' : user.branch_id);
+    var isBellRead = window.localStorage.getItem(bellReadStorageKey) === '1';
+
     var previewAlerts = [];
     alerts.lowStock.slice(0, 3).forEach(function (a) {
       previewAlerts.push({
@@ -887,6 +909,13 @@
         }).join('')
       : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
 
+    var sMarketLogoSvg =
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">' +
+        '<rect width="24" height="24" rx="6" fill="#2563EB"/>' +
+        '<path d="M7 16.5C7 16.5 8 18 12 18C16 18 17 15.8 17 14.5C17 12.2 14.5 11.5 12 11C9.5 10.5 7.5 9.8 7.5 7.8C7.5 6.2 9 5 12 5C15 5 16.2 6.5 16.2 6.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<circle cx="18" cy="6" r="2" fill="#38BDF8"/>' +
+      '</svg>';
+
     var rootEl = document.getElementById('app-root');
     rootEl.innerHTML =
       '<div class="app-shell">' +
@@ -894,7 +923,7 @@
         '<aside class="sidebar" id="app-sidebar">' +
           '<div class="sidebar-header">' +
             '<a href="' + roleBase + 'dashboard.html" class="sidebar-brand">' +
-              '<span class="sidebar-brand-mark">S</span>' +
+              '<span class="sidebar-brand-mark">' + sMarketLogoSvg + '</span>' +
               '<span class="sidebar-brand-text">S_MARKET</span>' +
             '</a>' +
             '<button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên">«</button>' +
@@ -905,9 +934,6 @@
             '<div class="sidebar-scope-name">' + escapeHtml(scopeLabel) + '</div>' +
           '</div>' +
           '<nav class="sidebar-nav" aria-label="Điều hướng chính">' + navHtml + '</nav>' +
-          '<div class="sidebar-footer">' +
-            '<button type="button" class="sidebar-collapse-btn" id="sidebar-expand-btn" title="Mở rộng thanh bên" aria-label="Mở rộng thanh bên">»</button>' +
-          '</div>' +
         '</aside>' +
         '<div class="main-wrapper">' +
           '<header class="top-header">' +
@@ -923,11 +949,14 @@
               '<div class="bell-wrapper">' +
                 '<button type="button" class="icon-btn" id="bell-toggle-btn" aria-label="Cảnh báo tồn kho" title="Cảnh báo tồn kho">' +
                   getSvgIcon('bell').replace('<svg ', '<svg width="16" height="16" ') +
-                  '<span class="bell-count">' + alerts.totalCount + '</span>' +
+                  '<span class="bell-count' + (isBellRead ? ' read-cleared' : '') + '" id="bell-badge">' + alerts.totalCount + '</span>' +
                 '</button>' +
                 '<div class="bell-dropdown hidden" id="bell-dropdown">' +
                   '<div class="bell-dropdown-header">' +
                     '<span>Cảnh báo tồn kho (' + alerts.totalCount + ')</span>' +
+                    '<button type="button" class="mark-read-btn" id="bell-mark-read-btn" title="Đánh dấu tất cả đã xem">' +
+                      '✓ Đánh dấu đã xem' +
+                    '</button>' +
                   '</div>' +
                   '<div class="bell-dropdown-list">' + bellItemsHtml + '</div>' +
                   '<div class="bell-dropdown-footer">' +
@@ -965,15 +994,34 @@
     backdrop.addEventListener('click', closeMobileDrawer);
 
     document.getElementById('sidebar-collapse-btn').addEventListener('click', toggleSidebarCollapse);
-    document.getElementById('sidebar-expand-btn').addEventListener('click', toggleSidebarCollapse);
+    applySidebarCollapsedState();
+
     document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
 
     var bellBtn = document.getElementById('bell-toggle-btn');
     var bellDropdown = document.getElementById('bell-dropdown');
+    var bellBadge = document.getElementById('bell-badge');
+    var markReadBtn = document.getElementById('bell-mark-read-btn');
+
     bellBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       bellDropdown.classList.toggle('hidden');
     });
+
+    if (markReadBtn) {
+      markReadBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        try {
+          window.localStorage.setItem(bellReadStorageKey, '1');
+        } catch (err) {}
+        if (bellBadge) {
+          bellBadge.classList.add('read-cleared');
+        }
+        showToast('Đã đánh dấu xem tất cả cảnh báo.', 'success');
+        bellDropdown.classList.add('hidden');
+      });
+    }
+
     document.addEventListener('click', function (e) {
       if (!bellDropdown.contains(e.target) && !bellBtn.contains(e.target)) {
         bellDropdown.classList.add('hidden');

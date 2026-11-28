@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BranchController;
+use App\Http\Controllers\Api\ImportController;
+use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,8 +33,63 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/branches', [BranchController::class, 'index']);
     Route::get('/branches/{id}', [BranchController::class, 'show']);
 
-    // Chain Manager only: User and Account Management (UC-11, UC-12, UC-13)
+    // ----------------------------------------------------------------------
+    // ĐỢT 2: Import & Lịch sử dữ liệu (UC-03, UC-04, UC-07, UC-08)
+    // ----------------------------------------------------------------------
+    Route::prefix('imports')->group(function () {
+        Route::post('/storage/preview', [ImportController::class, 'previewStorage']);
+        Route::post('/storage/confirm', [ImportController::class, 'confirmStorage']);
+        Route::post('/sales/preview', [ImportController::class, 'previewSales']);
+        Route::post('/sales/confirm', [ImportController::class, 'confirmSales']);
+        Route::get('/history', [ImportController::class, 'history']);
+        Route::get('/{id}', [ImportController::class, 'show']);
+    });
+
+    // ----------------------------------------------------------------------
+    // ĐỢT 3: Tồn kho & Cảnh báo (UC-05, UC-06, UC-14, UC-15)
+    // ----------------------------------------------------------------------
+    Route::prefix('inventory')->group(function () {
+        // Chi nhánh (UC-05, UC-06)
+        Route::get('/branch', [InventoryController::class, 'branchInventory']);
+        Route::get('/branch/alerts', [InventoryController::class, 'branchAlerts']);
+        
+        // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu)
+        Route::patch('/settings/{productId}', [InventoryController::class, 'updateSettings']);
+
+        // Toàn chuỗi (UC-14, UC-15) - Chỉ dành cho Quản lý chuỗi
+        Route::middleware('role:CHAIN_MANAGER')->group(function () {
+            Route::get('/chain', [InventoryController::class, 'chainInventory']);
+            Route::get('/chain/alerts', [InventoryController::class, 'chainAlerts']);
+        });
+    });
+
+    // ----------------------------------------------------------------------
+    // ĐỢT 4: Báo cáo Doanh thu & Hiệu suất bán hàng (UC-09, 16, 17, 18, 19, 20, 21)
+    // ----------------------------------------------------------------------
+    Route::prefix('analytics')->group(function () {
+        // Chi nhánh (UC-09)
+        Route::get('/branch/revenue', [AnalyticsController::class, 'branchRevenue']);
+
+        // Đánh giá hiệu suất bán hàng (UC-18)
+        Route::get('/performance', [AnalyticsController::class, 'salesPerformance']);
+
+        // So sánh 2 kỳ kinh doanh (UC-20)
+        Route::post('/compare-periods', [AnalyticsController::class, 'comparePeriods']);
+
+        // Toàn chuỗi (UC-16, UC-17, UC-19, UC-21) - Quản lý chuỗi
+        Route::middleware('role:CHAIN_MANAGER')->group(function () {
+            Route::get('/chain/revenue', [AnalyticsController::class, 'chainRevenue']);
+            Route::get('/chain/products', [AnalyticsController::class, 'chainProductRevenue']);
+            Route::post('/chain/compare-branches', [AnalyticsController::class, 'compareBranches']);
+            Route::get('/chain/dashboard', [AnalyticsController::class, 'executiveDashboard']);
+        });
+    });
+
+    // Chain Manager only: User, Branch and Account Management (UC-11, UC-12, UC-13 + Branch CRUD)
     Route::middleware('role:CHAIN_MANAGER')->group(function () {
+        Route::post('/branches', [BranchController::class, 'store']);
+        Route::post('/branches/{id}/assign-owner', [BranchController::class, 'assignOwner']);
+
         Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);
         Route::patch('/users/{id}', [UserController::class, 'update']);

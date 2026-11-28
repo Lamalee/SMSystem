@@ -21,12 +21,14 @@ class Product extends Model
         'unit',
         'cost_price',
         'sale_price',
+        'default_expiry_warning_days',
         'status',
     ];
 
     protected $casts = [
         'cost_price' => 'decimal:2',
         'sale_price' => 'decimal:2',
+        'default_expiry_warning_days' => 'integer',
     ];
 
     public function category(): BelongsTo

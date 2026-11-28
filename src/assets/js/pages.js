@@ -27,7 +27,8 @@
     var usableStock = lots
       .filter(function (l) { return D.diffDays(D.AS_OF_DATE, l.expiry_date) > 7; })
       .reduce(function (sum, l) { return sum + l.qty_remaining; }, 0);
-    var nearExpCount = lots.filter(function (l) { return D.diffDays(D.AS_OF_DATE, l.expiry_date) <= 30; }).length;
+    var warningThreshold = prod.expiry_warning_days || prod.default_expiry_warning_days || 15;
+    var nearExpCount = lots.filter(function (l) { return D.diffDays(D.AS_OF_DATE, l.expiry_date) <= warningThreshold; }).length;
     var scopeTitle = branchIdOrNull ? App.getBranchName(branchIdOrNull) : 'Toàn chuỗi (4 chi nhánh)';
 
     var isLow = branchIdOrNull ? totalStock < prod.min_stock : totalStock < prod.min_stock * D.branches.length;
@@ -43,8 +44,8 @@
         '</tr></thead><tbody>' +
         lots.map(function (l) {
           var daysLeft = D.diffDays(D.AS_OF_DATE, l.expiry_date);
-          var cls = daysLeft <= 7 ? 'status-danger' : (daysLeft <= 30 ? 'status-warning' : 'status-success');
-          var txt = daysLeft <= 7 ? 'Khẩn cấp' : (daysLeft <= 30 ? 'Cận hạn' : 'An toàn');
+          var cls = daysLeft <= 0 ? 'status-danger' : (daysLeft <= warningThreshold ? 'status-warning' : 'status-success');
+          var txt = daysLeft <= 0 ? 'Hết hạn' : (daysLeft <= warningThreshold ? 'Cận hạn (' + daysLeft + 'd)' : 'An toàn');
           return '<tr>' +
             (!branchIdOrNull && isChain ? '<td>' + App.escapeHtml(App.getBranchName(l.branch_id)) + '</td>' : '') +
             '<td class="num">' + App.escapeHtml(l.code) + '</td>' +
@@ -57,23 +58,79 @@
         }).join('') +
         '</tbody></table></div>';
 
+    var settingsBox =
+      '<div style="background:var(--color-bg-secondary);padding:14px;border-radius:var(--radius-md);margin-bottom:16px;border:1px solid var(--color-border);">' +
+        '<div style="font-weight:600;margin-bottom:8px;font-size:13px;display:flex;align-items:center;justify-content:space-between;">' +
+          '<span>⚙️ Cài đặt ngưỡng cảnh báo tùy chỉnh</span>' +
+          '<span style="font-size:11px;color:var(--color-text-muted);">(Mặc định: Tồn &ge; 10, Cận date &le; ' + warningThreshold + ' ngày)</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:140px;">' +
+            '<label style="font-size:12px;color:var(--color-text-muted);display:block;margin-bottom:4px;">Tồn tối thiểu (' + App.escapeHtml(prod.unit) + ')</label>' +
+            '<input type="number" id="drawer-min-stock" class="form-control" value="' + (prod.min_stock || 10) + '" min="0" style="height:36px;font-size:13px;">' +
+          '</div>' +
+          '<div style="flex:1;min-width:140px;">' +
+            '<label style="font-size:12px;color:var(--color-text-muted);display:block;margin-bottom:4px;">Báo trước hết hạn (Ngày)</label>' +
+            '<input type="number" id="drawer-exp-days" class="form-control" value="' + warningThreshold + '" min="1" max="365" style="height:36px;font-size:13px;">' +
+          '</div>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="drawer-save-setting-btn" style="height:36px;white-space:nowrap;">Lưu cài đặt</button>' +
+        '</div>' +
+      '</div>';
+
     App.openDrawer({
       title: prod.name,
       subtitle: prod.code + ' · ' + App.getCategoryName(prod.category_id) + ' · ' + scopeTitle,
       bodyHtml:
+        settingsBox +
         '<div class="kv-grid">' +
           '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(prod.code) + '</div></div>' +
           '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(prod.unit) + '</div></div>' +
           '<div><div class="kv-item-label">Tổng tồn kho</div><div class="kv-item-value num">' + App.formatNumber(totalStock) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
           '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatNumber(usableStock) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
-          '<div><div class="kv-item-label">Định mức tối thiểu / CN</div><div class="kv-item-value num">' + App.formatNumber(prod.min_stock) + '</div></div>' +
+          '<div><div class="kv-item-label">Định mức tối thiểu</div><div class="kv-item-value num">' + App.formatNumber(prod.min_stock) + '</div></div>' +
           '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value">' + statusTag + '</div></div>' +
           '<div><div class="kv-item-label">Giá vốn / Giá bán</div><div class="kv-item-value num">' + App.formatVND(prod.cost_price) + ' / ' + App.formatVND(prod.sale_price) + '</div></div>' +
-          '<div><div class="kv-item-label">Số lô sắp hết hạn (&le; 30d)</div><div class="kv-item-value num">' + nearExpCount + ' / ' + lots.length + ' lô</div></div>' +
+          '<div><div class="kv-item-label">Lô sắp hết hạn (&le; ' + warningThreshold + 'd)</div><div class="kv-item-value num">' + nearExpCount + ' / ' + lots.length + ' lô</div></div>' +
         '</div>' +
         '<h4 style="margin:0 0 10px 0;font-size:14px;">Danh sách lô hàng hiện có (' + lots.length + ' lô)</h4>' +
         lotsHtml
     });
+
+    var saveBtn = document.getElementById('drawer-save-setting-btn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        var msVal = Number(document.getElementById('drawer-min-stock').value);
+        var expVal = Number(document.getElementById('drawer-exp-days').value);
+        if (msVal < 0 || expVal <= 0) {
+          App.showToast('Vui lòng nhập chỉ số dương hợp lệ.', 'error');
+          return;
+        }
+
+        prod.min_stock = msVal;
+        prod.expiry_warning_days = expVal;
+
+        // Lưu qua API backend nếu có đăng nhập
+        var token = App.getAuthToken ? App.getAuthToken() : null;
+        if (token) {
+          fetch('/api/inventory/settings/' + prod.id, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify({
+              min_stock: msVal,
+              expiry_warning_days: expVal,
+              branch_id: branchIdOrNull ? Number(branchIdOrNull) : undefined
+            })
+          }).catch(function () {});
+        }
+
+        App.showToast('Đã lưu cấu hình cảnh báo cho ' + prod.name + '!', 'success');
+        openProductStockDrawer(productId, branchIdOrNull, isChain);
+      });
+    }
   }
 
   function renderStructuredAiBox(title, sections) {
@@ -297,11 +354,11 @@
 
       bodySlot.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value">' + App.formatVND(currSum.revenue) + '</div>' + formatDeltaHtml(currSum.revenue, prevSum.revenue) + '</div>' +
-          '<div class="kpi-card"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(currSum.quantity) + '</div>' + formatDeltaHtml(currSum.quantity, prevSum.quantity) + '</div>' +
-          '<div class="kpi-card"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(currSum.profit) + '</div>' + formatDeltaHtml(currSum.profit, prevSum.profit) + '</div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng tồn kho hiện tại</div><div class="kpi-value">' + App.formatNumber(totalStock) + '</div><div class="kpi-delta neutral">Đơn vị lưu kho theo lô</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value">' + alerts.totalCount + '</div><div class="kpi-delta ' + (alerts.totalCount > 0 ? 'down' : 'up') + '">Tồn thấp: ' + alerts.lowStock.length + ' · Cận hạn: ' + alerts.nearExpiry.length + '</div></div>' +
+          '<div class="kpi-card" style="border-top:3px solid var(--accent);"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value text-accent">' + App.formatVND(currSum.revenue) + '</div>' + formatDeltaHtml(currSum.revenue, prevSum.revenue) + '</div>' +
+          '<div class="kpi-card" style="border-top:3px solid #6366f1;"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(currSum.quantity) + '</div>' + formatDeltaHtml(currSum.quantity, prevSum.quantity) + '</div>' +
+          '<div class="kpi-card" style="border-top:3px solid var(--success);"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value text-success">' + App.formatVND(currSum.profit) + '</div>' + formatDeltaHtml(currSum.profit, prevSum.profit) + '</div>' +
+          '<div class="kpi-card" style="border-top:3px solid #0ea5e9;"><div class="kpi-label">Tổng tồn kho hiện tại</div><div class="kpi-value">' + App.formatNumber(totalStock) + '</div><div class="kpi-delta neutral">Đơn vị lưu kho theo lô</div></div>' +
+          '<div class="kpi-card" style="border-top:3px solid ' + (alerts.totalCount > 0 ? 'var(--danger)' : 'var(--success)') + ';"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (alerts.totalCount > 0 ? 'text-danger' : '') + '">' + alerts.totalCount + '</div><div class="kpi-delta ' + (alerts.totalCount > 0 ? 'down' : 'up') + '">Tồn thấp: ' + alerts.lowStock.length + ' · Cận hạn: ' + alerts.nearExpiry.length + '</div></div>' +
         '</div>' +
         '<div class="grid-chart-main">' +
           '<div class="card">' +
@@ -3222,8 +3279,11 @@
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div><h2>Quản lý tài khoản Chủ chi nhánh</h2><p>Cấp mới, cập nhật chi nhánh phụ trách và khóa/mở khóa tài khoản đăng nhập trực tiếp từ hệ thống.</p></div>' +
-        '<button type="button" class="btn btn-primary" id="user-create-btn">Tạo tài khoản mới</button>' +
+        '<div><h2>Quản lý tài khoản & Chi nhánh</h2><p>Thêm chi nhánh mới, bổ sung phân công Chủ chi nhánh quản lý và khóa/mở khóa tài khoản trực tiếp.</p></div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-secondary" id="branch-create-btn">🏢 Thêm chi nhánh mới</button>' +
+          '<button type="button" class="btn btn-primary" id="user-create-btn">+ Cấp tài khoản mới</button>' +
+        '</div>' +
       '</div>' +
       '<div class="filter-bar">' +
         '<div class="form-group grow"><label class="form-label" for="usr-search">Tìm kiếm</label><input type="text" class="form-control" id="usr-search" placeholder="Họ tên, tên đăng nhập hoặc số điện thoại..."></div>' +
@@ -3232,8 +3292,11 @@
           '<select class="form-control" id="usr-status"><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select>' +
         '</div>' +
       '</div>' +
-      '<div class="card" id="users-table-slot"><div style="padding: 32px; text-align: center; color: var(--text-muted);">Đang tải dữ liệu tài khoản từ máy chủ...</div></div>';
+      '<div class="card" id="users-table-slot"><div style="padding: 32px; text-align: center; color: var(--text-muted);">Đang tải dữ liệu từ máy chủ...</div></div>';
 
+    document.getElementById('branch-create-btn').addEventListener('click', function () {
+      openBranchFormModal();
+    });
     document.getElementById('user-create-btn').addEventListener('click', function () {
       openUserFormModal(null);
     });
@@ -3469,6 +3532,108 @@
               errSlot.innerHTML = App.renderAlertBanner('error', err.message);
               saveBtn.disabled = false;
               saveBtn.textContent = isEdit ? 'Lưu thay đổi' : 'Tạo tài khoản';
+            }
+          });
+        }
+      });
+    }
+
+    // 4. Modal Thêm chi nhánh mới & bổ sung Chủ quản lý cho chi nhánh đó
+    function openBranchFormModal() {
+      var existingOwnersOpts = '<option value="">-- Chọn tài khoản có sẵn --</option>' +
+        ownersList.map(function (u) {
+          return '<option value="' + u.id + '">' + App.escapeHtml(u.full_name + ' (@' + u.username + ')') + '</option>';
+        }).join('');
+
+      App.showModal({
+        title: '🏢 Thêm Chi Nhánh Mới & Phân Công Quản Lý',
+        bodyHtml:
+          '<div id="bf-error"></div>' +
+          '<div style="font-weight:600;font-size:13px;margin-bottom:8px;color:var(--accent);">1. Thông tin chi nhánh</div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="bf-name">Tên chi nhánh *</label><input type="text" class="form-control" id="bf-name" placeholder="Ví dụ: Chi nhánh Gò Vấp"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="bf-address">Địa chỉ chi nhánh *</label><input type="text" class="form-control" id="bf-address" placeholder="Ví dụ: 123 Quang Trung, P.10, Q.Gò Vấp, TP.HCM"></div>' +
+          '<div style="font-weight:600;font-size:13px;margin:16px 0 8px 0;color:var(--accent);">2. Phân công Chủ chi nhánh quản lý</div>' +
+          '<div class="form-group mb-16">' +
+            '<label class="form-label">Tùy chọn bổ sung người quản lý</label>' +
+            '<div style="display:flex;gap:14px;margin-top:4px;">' +
+              '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="NEW" checked> Tạo tài khoản mới</label>' +
+              '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="EXISTING"> Gán từ tài khoản có sẵn</label>' +
+              '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="NONE"> Để sau</label>' +
+            '</div>' +
+          '</div>' +
+          '<div id="bf-new-owner-fields">' +
+            '<div class="form-group mb-16"><label class="form-label" for="bf-owner-name">Họ tên chủ chi nhánh *</label><input type="text" class="form-control" id="bf-owner-name" placeholder="Ví dụ: Trần Văn Nam"></div>' +
+            '<div class="form-group mb-16"><label class="form-label" for="bf-owner-username">Tên đăng nhập *</label><input type="text" class="form-control" id="bf-owner-username" placeholder="Ví dụ: chunhanh_govap"></div>' +
+            '<div class="form-group mb-16"><label class="form-label" for="bf-owner-pass">Mật khẩu *</label><input type="password" class="form-control" id="bf-owner-pass" value="123456" placeholder="Tối thiểu 6 ký tự"></div>' +
+          '</div>' +
+          '<div id="bf-existing-owner-fields" style="display:none;" class="form-group mb-16">' +
+            '<label class="form-label" for="bf-existing-owner">Chọn tài khoản</label>' +
+            '<select class="form-control" id="bf-existing-owner">' + existingOwnersOpts + '</select>' +
+          '</div>',
+        footerHtml:
+          '<button type="button" class="btn btn-secondary" id="bf-cancel">Hủy</button>' +
+          '<button type="button" class="btn btn-primary" id="bf-save">Lưu chi nhánh</button>',
+        onMount: function () {
+          var radios = document.querySelectorAll('input[name="bf-owner-type"]');
+          var newBox = document.getElementById('bf-new-owner-fields');
+          var existBox = document.getElementById('bf-existing-owner-fields');
+
+          radios.forEach(function (r) {
+            r.addEventListener('change', function () {
+              newBox.style.display = r.value === 'NEW' ? 'block' : 'none';
+              existBox.style.display = r.value === 'EXISTING' ? 'block' : 'none';
+            });
+          });
+
+          document.getElementById('bf-cancel').addEventListener('click', App.closeModal);
+          document.getElementById('bf-save').addEventListener('click', async function () {
+            var bName = document.getElementById('bf-name').value.trim();
+            var bAddress = document.getElementById('bf-address').value.trim();
+            var ownerType = document.querySelector('input[name="bf-owner-type"]:checked').value;
+            var errSlot = document.getElementById('bf-error');
+            var saveBtn = document.getElementById('bf-save');
+
+            if (!bName || !bAddress) {
+              errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng nhập tên và địa chỉ chi nhánh.');
+              return;
+            }
+
+            var payload = {
+              name: bName,
+              address: bAddress,
+              status: 'ACTIVE',
+              owner_mode: ownerType
+            };
+
+            if (ownerType === 'NEW') {
+              payload.owner_full_name = document.getElementById('bf-owner-name').value.trim();
+              payload.owner_username = document.getElementById('bf-owner-username').value.trim();
+              payload.owner_password = document.getElementById('bf-owner-pass').value.trim();
+
+              if (!payload.owner_full_name || !payload.owner_username || !payload.owner_password) {
+                errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng nhập đủ họ tên, tên đăng nhập và mật khẩu cho chủ chi nhánh.');
+                return;
+              }
+            } else if (ownerType === 'EXISTING') {
+              payload.owner_user_id = document.getElementById('bf-existing-owner').value;
+              if (!payload.owner_user_id) {
+                errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn một tài khoản từ danh sách.');
+                return;
+              }
+            }
+
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Đang lưu...';
+
+            try {
+              var res = await apiCall('/branches', 'POST', payload);
+              App.closeModal();
+              App.showToast(res.message || 'Đã thêm chi nhánh thành công!', 'success');
+              loadData();
+            } catch (err) {
+              errSlot.innerHTML = App.renderAlertBanner('error', err.message);
+              saveBtn.disabled = false;
+              saveBtn.textContent = 'Lưu chi nhánh';
             }
           });
         }

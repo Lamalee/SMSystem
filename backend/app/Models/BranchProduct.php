@@ -17,11 +17,13 @@ class BranchProduct extends Model
         'branch_id',
         'product_id',
         'min_stock',
+        'expiry_warning_days',
         'is_active',
     ];
 
     protected $casts = [
         'min_stock' => 'integer',
+        'expiry_warning_days' => 'integer',
         'is_active' => 'boolean',
     ];
 
