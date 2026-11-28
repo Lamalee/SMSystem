@@ -1,0 +1,111 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AuthApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_user_can_login_with_valid_credentials(): void
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'username' => 'quanly',
+            'password' => '123456',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'code',
+                'message',
+                'data' => [
+                    'token',
+                    'user' => [
+                        'id',
+                        'username',
+                        'full_name',
+                        'role',
+                        'status',
+                    ],
+                ],
+            ]);
+
+        $this->assertEquals('CHAIN_MANAGER', $response->json('data.user.role'));
+    }
+
+    public function test_user_cannot_login_with_invalid_password(): void
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'username' => 'quanly',
+            'password' => 'wrongpassword',
+        ]);
+
+        $response->assertStatus(401)
+            ->assertJson([
+                'code' => 'INVALID_CREDENTIALS',
+            ]);
+    }
+
+    public function test_authenticated_user_can_fetch_profile(): void
+    {
+        $user = User::where('username', 'quanly')->first();
+        $token = $user->createToken('test_token')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/auth/me');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.user.username', 'quanly');
+    }
+
+    public function test_branch_owner_cannot_access_chain_user_management(): void
+    {
+        $branchUser = User::where('username', 'chunhanh')->first();
+        $token = $branchUser->createToken('branch_token')->plainTextToken;
+
+        // Branch owner attempts to access /api/users
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/users');
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'code' => 'FORBIDDEN',
+            ]);
+    }
+
+    public function test_chain_manager_can_access_user_management(): void
+    {
+        $admin = User::where('username', 'quanly')->first();
+        $token = $admin->createToken('admin_token')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/users');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('code', 'SUCCESS');
+    }
+
+    public function test_user_can_logout(): void
+    {
+        $user = User::where('username', 'quanly')->first();
+        $token = $user->createToken('logout_test')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/auth/logout');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'code' => 'SUCCESS',
+            ]);
+    }
+}

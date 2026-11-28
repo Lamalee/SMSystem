@@ -26,14 +26,14 @@ npx skills add AsyrafHussin/agent-skills --list
 ```
 
 ## 3. Database schema & migration — cài riêng
-Repository: https://github.com/majiayu000/claude-skill-registry
-Skill: `schema`
+Repository: https://github.com/affaan-m/ecc
+Skill: `mysql-patterns`
 
 ```bash
-npx skills add https://github.com/majiayu000/claude-skill-registry/tree/main/skills/other/other/schema
+npx skills add affaan-m/ecc --skill mysql-patterns -y
 ```
 
-Dùng cho schema MySQL, normalization, indexes, migrations, rollback và query optimization.
+Dùng cho schema MySQL, normalization, indexes, foreign keys, migrations, rollback và query optimization. (Đã cài đặt tại `.agents/skills/mysql-patterns`).
 
 ## 4. Testing & security review
 Không thêm repository mới. Dùng cùng repository AsyrafHussin/agent-skills ở mục 2, nhưng chỉ cài skill kiểm thử/security nếu repo có skill phù hợp sau khi kiểm tra `--list`.

@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "skills": {
+    "dashboard-design": {
+      "source": "valewnrt/design-skills",
+      "commit": "23542dba40432b4a721a9d416d68d88b6d423977",
+      "sourceType": "github",
+      "skillPath": "skills/dashboard-design/SKILL.md",
+      "computedHash": "3385c3d9eb1db3dd3e677652c8ab573d27b6b8a3be8a7c0e01aa493aa3273ac2"
+    },
+    "laravel-best-practices": {
+      "source": "AsyrafHussin/agent-skills",
+      "commit": "1aa0ff717c10309226c9e678f00873976450fd76",
+      "sourceType": "github",
+      "skillPath": "skills/laravel-best-practices/SKILL.md",
+      "computedHash": "ea6028d13d6e18db6cbe863b0cdf8173c6427d459a83812c7402dcb5c7d36fa5"
+    },
+    "mysql-patterns": {
+      "source": "affaan-m/ECC",
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "sourceType": "github",
+      "skillPath": "skills/mysql-patterns/SKILL.md",
+      "computedHash": "7556fae8681a04fec2a4e5bc476933059bb4d01c6ea225914779869cdb41a00b"
+    }
+  }
+}

@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard reference implementation</title>
+
+<!--
+  REFERENCE IMPLEMENTATION — dashboard-design skill.
+
+  This is a working, self-contained example of the rules in SKILL.md and
+  references/*.md. Port the tokens and patterns; do not copy the content.
+
+  Every value below is annotated with the rule it comes from, so this file
+  doubles as the spec. Where a number appears (85% white borders, 4-6% dark-mode
+  steps, hue +25-30 for charts) it is the rule, not a preference.
+-->
+
+<style>
+/* ==========================================================================
+   LAYER 1 — NEUTRAL FOUNDATION
+   A product UI needs ~4 background layers, 1-2 strokes, ~3 text variants.
+   Light mode neutrals sit ~2% apart.
+   ========================================================================== */
+:root {
+  /* Backgrounds, darkest frame -> lightest surface.
+     Note the page bg is NOT pure white, so cards can be. */
+  --bg-frame:      #f4f4f5;  /* sidebar / app chrome: the slightly darker anchor */
+  --bg-page:       #fafafa;  /* ~98% white, like Vercel */
+  --bg-surface:    #ffffff;  /* cards can be pure white */
+  --bg-raised:     #ffffff;  /* popovers, modals */
+  --bg-subtle:     #f4f4f5;  /* table header, hover rows */
+
+  /* Strokes. ~85% white defines an edge without overpowering it.
+     Never a thin black border. */
+  --stroke:        #e4e4e7;
+  --stroke-strong: #d4d4d8;
+
+  /* Text. Headings ~11% white, body 15-20%, subtext 30-40%.
+     Getting comfortable with gray instead of black is the whole game. */
+  --text-heading:  #18181b;  /* ~11% */
+  --text-body:     #3f3f46;  /* ~18% */
+  --text-subtle:   #71717a;  /* ~35% */
+  --text-onaccent: #ffffff;
+
+  /* ======================================================================
+     LAYER 2 — FUNCTIONAL ACCENT
+     Never a single color: a ramp. Primary is 500/600, hover steps to 700.
+     ====================================================================== */
+  --accent-100: #e0e7ff;
+  --accent-400: #818cf8;
+  --accent-500: #6366f1;  /* primary (light mode) */
+  --accent-600: #4f46e5;
+  --accent-700: #4338ca;  /* hover */
+  --accent-800: #3730a3;  /* pressed */
+
+  /* ======================================================================
+     LAYER 3 — SEMANTIC
+     Meaning outranks the system. Destructive is red even if the brand isn't.
+     ====================================================================== */
+  --success-bg: #dcfce7; --success-fg: #15803d;
+  --warning-bg: #fef3c7; --warning-fg: #b45309;
+  --danger-bg:  #fee2e2; --danger-fg:  #b91c1c;
+  --info-bg:    #dbeafe; --info-fg:    #1d4ed8;
+  --neutral-bg: #f4f4f5; --neutral-fg: #52525b;
+
+  /* Chart series — OKLCH at fixed lightness/chroma, hue incremented by ~28.
+     This is what gives equal PERCEIVED brightness across hues; plain HSL
+     makes green read far more neon than blue at the same nominal lightness. */
+  --chart-1: oklch(0.65 0.16 264);
+  --chart-2: oklch(0.65 0.16 292);
+  --chart-3: oklch(0.65 0.16 320);
+  --chart-4: oklch(0.65 0.16 348);
+  --chart-5: oklch(0.65 0.16 16);
+
+  /* Shadows: low opacity, high blur, gray not black.
+     If the shadow is the first thing you notice, it's wrong. */
+  --shadow-card:    0 1px 2px rgba(24,24,27,.04);
+  --shadow-popover: 0 8px 24px rgba(24,24,27,.10);
+
+  /* Spacing — 4pt grid. Everything stays halvable, which is what
+     actually produces consistency. */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
+  --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px;
+
+  --radius-sm: 6px;   /* chips, inputs — ONE small radius everywhere */
+  --radius-md: 10px;  /* cards */
+  --radius-full: 999px;
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   DARK MODE — not an inversion.
+   Two rules do the heavy lifting:
+   1. DOUBLE THE DISTANCE. Light steps ~2% apart -> dark steps 4-6% apart,
+      because dark values look more similar and need more separation.
+   2. SURFACES GET LIGHTER AS THEY ELEVATE. There are no shadows to create
+      depth, so a raised card must be lighter than its background.
+   Then: dim the text, brighten the borders, desaturate the accent.
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-frame:      #131316;
+    --bg-page:       #18181b;
+    --bg-surface:    #1f1f23;  /* +~4-6%, not +2% */
+    --bg-raised:     #27272b;  /* elevated => lighter */
+    --bg-subtle:     #232327;
+
+    --stroke:        #2e2e33;  /* brightened relative to light mode */
+    --stroke-strong: #3f3f46;
+
+    --text-heading:  #fafafa;  /* pure white RESERVED for the most important */
+    --text-body:     #d4d4d8;  /* light grays are easier on the eyes */
+    --text-subtle:   #8b8b93;
+
+    --accent-400:    #a5b4fc;
+    --accent-500:    #818cf8;  /* primary steps LIGHTER on dark: 300/400 */
+    --accent-700:    #a5b4fc;  /* hover gets lighter, not darker */
+
+    --success-bg: #14321f; --success-fg: #86efac;
+    --warning-bg: #362408; --warning-fg: #fcd34d;
+    --danger-bg:  #3b1416; --danger-fg:  #fca5a5;
+    --info-bg:    #16233f; --info-fg:    #93c5fd;
+    --neutral-bg: #27272b; --neutral-fg: #a1a1aa;
+
+    /* Desaturated + lifted so nothing is eye-searing on a dark field */
+    --chart-1: oklch(0.72 0.12 264);
+    --chart-2: oklch(0.72 0.12 292);
+    --chart-3: oklch(0.72 0.12 320);
+    --chart-4: oklch(0.72 0.12 348);
+    --chart-5: oklch(0.72 0.12 16);
+
+    --shadow-card: none;       /* depth comes from surface lightness instead */
+    --shadow-popover: 0 8px 24px rgba(0,0,0,.5);
+
+    color-scheme: dark;
+  }
+}
+
+/* ==========================================================================
+   TYPE — ONE family. Dashboard scale is COMPRESSED: rarely above 24px,
+   with small steps between sizes, because density is the point.
+   ========================================================================== */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
+  background: var(--bg-page);
+  color: var(--text-body);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { color: var(--text-heading); margin: 0; }
+/* Display type: letter-spacing -2% to -3%, line-height 110-120%.
+   This single adjustment is what makes large text read as professional. */
+h1 { font-size: 24px; letter-spacing: -0.025em; line-height: 1.15; font-weight: 600; }
+h2 { font-size: 16px; letter-spacing: -0.015em; line-height: 1.2;  font-weight: 600; }
+h3 { font-size: 13px; font-weight: 600; }
+.subtle { color: var(--text-subtle); }
+.label {
+  font-size: 11px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--text-subtle);
+}
+/* Numbers ALWAYS get tabular figures + right alignment, so digits
+   line up by place value and rows are comparable at a glance. */
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ========================= APP SHELL ===================================== */
+.app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+
+/* --- SIDEBAR: the spine of the product ---------------------------------- */
+.sidebar {
+  background: var(--bg-frame);            /* the slightly darker anchor */
+  border-right: 1px solid var(--stroke);
+  padding: var(--s4);
+  display: flex; flex-direction: column; gap: var(--s6);
+}
+/* Profile at top: avatar makes it identifiable, chevron signals clickable.
+   NOT a gradient circle with a letter in it. */
+.profile {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2); border-radius: var(--radius-md); cursor: pointer;
+}
+.profile:hover { background: var(--bg-subtle); }
+.avatar {
+  width: 28px; height: 28px; border-radius: var(--radius-full);
+  object-fit: cover; background: var(--neutral-bg); flex: none;
+}
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+/* Links grouped by relevance; icon + short title so the sidebar can collapse */
+.nav-link {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2) var(--s3); border-radius: var(--radius-sm);
+  color: var(--text-body); text-decoration: none; font-size: 13px;
+  position: relative;
+}
+.nav-link:hover { background: var(--bg-subtle); }
+/* Active state is non-negotiable — here a fill plus a left indicator rule */
+.nav-link[aria-current="page"] {
+  background: var(--bg-surface); color: var(--text-heading); font-weight: 500;
+  box-shadow: var(--shadow-card);
+}
+.nav-link[aria-current="page"]::before {
+  content: ""; position: absolute; left: -8px;
+  top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--accent-500);
+}
+.nav-link .icon { width: 16px; height: 16px; flex: none; opacity: .7; }
+/* Icons carry NO color — their job is to be a recognizable symbol.
+   Color is reserved for status. */
+.nav-link[aria-current="page"] .icon { opacity: 1; }
+.count {
+  margin-left: auto; font-size: 11px; color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+/* Rarely-used links pushed to the bottom — they are not competing with
+   your primary destinations. */
+.nav-bottom { margin-top: auto; }
+
+/* --- MAIN --------------------------------------------------------------- */
+.main { padding: var(--s6) var(--s8); display: flex; flex-direction: column; gap: var(--s6); }
+.topbar { display: flex; align-items: center; gap: var(--s3); }
+.topbar .spacer { flex: 1; }
+
+/* ========================= COMPONENTS ==================================== */
+
+/* --- Buttons: the more important, the darker. Four states minimum. ------- */
+.btn {
+  display: inline-flex; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s4); border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 500; font-family: inherit;
+  border: 1px solid transparent; cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+.btn-primary  { background: var(--accent-500); color: #fff; }
+.btn-primary:hover  { background: var(--accent-700); }   /* hover: lighter/step up */
+.btn-primary:active { background: var(--accent-800); }   /* pressed: darker */
+.btn-secondary {
+  background: var(--bg-surface); color: var(--text-heading);
+  border-color: var(--stroke-strong);
+}
+.btn-secondary:hover { background: var(--bg-subtle); }
+.btn-ghost { background: transparent; color: var(--text-body); }
+.btn-ghost:hover { background: var(--bg-subtle); }
+/* Disabled reads as disabled from color alone — no other cue needed */
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+/* Destructive is ALWAYS red, regardless of brand palette */
+.btn-danger { background: var(--danger-fg); color: #fff; }
+
+/* --- Chips: for any value from a FIXED set. Never plain text. ----------- */
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px var(--s2); border-radius: var(--radius-sm);
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.chip::before {
+  content: ""; width: 5px; height: 5px; border-radius: var(--radius-full);
+  background: currentColor; flex: none;
+}
+.chip-success { background: var(--success-bg); color: var(--success-fg); }
+.chip-warning { background: var(--warning-bg); color: var(--warning-fg); }
+.chip-danger  { background: var(--danger-bg);  color: var(--danger-fg); }
+.chip-neutral { background: var(--neutral-bg); color: var(--neutral-fg); }
+
+/* --- Cards: EITHER a border OR a background fill. Never nested. --------- */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.card-head {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s4) var(--s5); border-bottom: 1px solid var(--stroke);
+}
+.card-body { padding: var(--s5); }
+
+/* --- Table -------------------------------------------------------------- */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  text-align: left; padding: var(--s2) var(--s4);
+  background: var(--bg-subtle); border-bottom: 1px solid var(--stroke);
+  font-size: 11px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--text-subtle);
+}
+thead th.num { text-align: right; }
+tbody td { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--stroke); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--bg-subtle); }
+/* Inactive rows shaded out — the data drives the form */
+tbody tr[data-state="inactive"] { opacity: .45; }
+/* Long text truncates to give other columns breathing room */
+.truncate { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* INVISIBLE UI — actions revealed on hover, low on the spectrum of
+   explicitness because they are secondary. This is the layer generated
+   dashboards omit entirely, and the table doesn't function without it. */
+.row-actions { opacity: 0; transition: opacity .12s ease; text-align: right; }
+tbody tr:hover .row-actions,
+tbody tr:focus-within .row-actions { opacity: 1; }
+.icon-btn {
+  background: transparent; border: 0; cursor: pointer; padding: var(--s1);
+  border-radius: var(--radius-sm); color: var(--text-subtle); font-size: 13px;
+}
+.icon-btn:hover { background: var(--bg-raised); color: var(--text-heading); }
+
+/* Tooltips: assume the user won't understand every icon. */
+[data-tooltip] { position: relative; }
+[data-tooltip]:hover::after {
+  content: attr(data-tooltip);
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  background: var(--text-heading); color: var(--bg-surface);
+  font-size: 11px; padding: 4px var(--s2); border-radius: var(--radius-sm);
+  white-space: nowrap; box-shadow: var(--shadow-popover); z-index: 10;
+}
+
+/* --- Chart: gridlines + axis numbers are MANDATORY. Flat bar tops so the
+       value is readable. Bar count must match the period shown. ---------- */
+.chart { display: flex; gap: var(--s4); align-items: stretch; height: 180px; }
+.y-axis {
+  display: flex; flex-direction: column; justify-content: space-between;
+  font-size: 11px; color: var(--text-subtle); text-align: right;
+  font-variant-numeric: tabular-nums; padding-bottom: 18px;
+}
+.plot { flex: 1; position: relative; }
+.gridlines { position: absolute; inset: 0 0 18px 0; display: flex; flex-direction: column; justify-content: space-between; }
+.gridlines span { border-top: 1px solid var(--stroke); }
+.bars { position: absolute; inset: 0 0 18px 0; display: flex; align-items: flex-end; gap: var(--s2); }
+.bar-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.bar {
+  background: var(--chart-1);
+  border-radius: 2px 2px 0 0;   /* nearly flat: a rounded top hides the value */
+  transition: opacity .12s ease;
+}
+/* On hover, dim the siblings so the focused bar reads clearly */
+.bars:hover .bar { opacity: .35; }
+.bars .bar-col:hover .bar { opacity: 1; }
+.x-axis { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: var(--s2); }
+.x-axis span { flex: 1; text-align: center; font-size: 11px; color: var(--text-subtle); }
+
+/* --- Empty state: full area, points at the primary action, one clear
+       next step. Not a wall of cards offering six things. ---------------- */
+.empty { text-align: center; padding: var(--s12) var(--s6); }
+.empty-art {
+  width: 40px; height: 40px; margin: 0 auto var(--s4);
+  border-radius: var(--radius-md); background: var(--bg-subtle);
+  display: grid; place-items: center; color: var(--text-subtle);
+}
+
+/* --- Toast: a modal that closes on success NEEDS one, because the user
+       couldn't see the page while the change was made. ------------------ */
+.toast {
+  display: flex; align-items: center; gap: var(--s3);
+  background: var(--bg-raised); border: 1px solid var(--stroke);
+  border-radius: var(--radius-md); padding: var(--s3) var(--s4);
+  box-shadow: var(--shadow-popover); font-size: 13px; width: fit-content;
+}
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); }
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .main { padding: var(--s4); }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ================= SIDEBAR ================= -->
+  <aside class="sidebar">
+    <div class="profile">
+      <div class="avatar" aria-hidden="true"></div>
+      <div style="min-width:0">
+        <div style="font-size:13px;font-weight:500;color:var(--text-heading)">Acme Inc</div>
+        <div class="subtle" style="font-size:11px">Pro plan</div>
+      </div>
+      <span class="subtle" style="margin-left:auto;font-size:11px">▾</span>
+    </div>
+
+    <!-- Group 1: the primary destinations -->
+    <nav class="nav-group">
+      <div class="label" style="padding:0 var(--s3) var(--s2)">Workspace</div>
+      <a class="nav-link" href="#" aria-current="page">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
+        Overview
+      </a>
+      <a class="nav-link" href="#">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12V6M6 12V3M10 12V8M14 12V5"/></svg>
+        Analytics
+      </a>
+      <a class="nav-link" href="#">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6.5 9.5 4 12a2.8 2.8 0 1 1-4-4l2.5-2.5M9.5 6.5 12 4a2.8 2.8 0 1 1 4 4l-2.5 2.5" transform="translate(0,0)"/></svg>
+        Links <span class="count">248</span>
+      </a>
+    </nav>
+
+    <!-- Rarely used -> bottom. Not competing with primary destinations. -->
+    <nav class="nav-group nav-bottom">
+      <a class="nav-link" href="#">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.5"/><path d="M8 1v2M8 13v2M15 8h-2M3 8H1M12.9 3.1l-1.4 1.4M4.5 11.5l-1.4 1.4M12.9 12.9l-1.4-1.4M4.5 4.5 3.1 3.1"/></svg>
+        Settings
+      </a>
+      <a class="nav-link" href="#">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 6a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.3"/><circle cx="8" cy="11.6" r=".6" fill="currentColor" stroke="none"/></svg>
+        Help
+      </a>
+    </nav>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <main class="main">
+
+    <!-- Top bar: page-level actions only -->
+    <div class="topbar">
+      <h1>Overview</h1>
+      <div class="spacer"></div>
+      <button class="btn btn-secondary">Last 7 days ▾</button>
+      <button class="btn btn-primary">Create link</button>
+    </div>
+
+    <!-- ---------- TABLE ----------
+         Data drives the form:
+         - Status is a fixed set   -> chips
+         - Clicks are numeric      -> right-aligned, tabular figures
+         - URLs are long           -> truncated
+         - Archived rows           -> shaded out
+         - Secondary actions       -> revealed on hover, with tooltips
+         Search/filter/sort are what make it a tool, not a printout. -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Links</h2>
+        <div class="spacer" style="flex:1"></div>
+        <button class="btn btn-ghost" data-tooltip="Search">Search</button>
+        <button class="btn btn-ghost" data-tooltip="Filter">Filter</button>
+        <button class="btn btn-ghost" data-tooltip="Sort">Sort</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Short link</th>
+            <th>Destination</th>
+            <th>Status</th>
+            <th class="num">Clicks</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="color:var(--text-heading);font-weight:500">acme.co/launch</td>
+            <td class="truncate subtle">https://acme.example.com/blog/2026/product-launch-announcement</td>
+            <td><span class="chip chip-success">Active</span></td>
+            <td class="num">12,480</td>
+            <td class="row-actions">
+              <button class="icon-btn" data-tooltip="Copy URL">⧉</button>
+              <button class="icon-btn" data-tooltip="More">⋯</button>
+            </td>
+          </tr>
+          <tr>
+            <td style="color:var(--text-heading);font-weight:500">acme.co/docs</td>
+            <td class="truncate subtle">https://docs.acme.example.com/getting-started</td>
+            <td><span class="chip chip-warning">Expiring</span></td>
+            <td class="num">3,912</td>
+            <td class="row-actions">
+              <button class="icon-btn" data-tooltip="Copy URL">⧉</button>
+              <button class="icon-btn" data-tooltip="More">⋯</button>
+            </td>
+          </tr>
+          <tr data-state="inactive">
+            <td style="color:var(--text-heading);font-weight:500">acme.co/beta</td>
+            <td class="truncate subtle">https://acme.example.com/beta-program-signup</td>
+            <td><span class="chip chip-neutral">Archived</span></td>
+            <td class="num">847</td>
+            <td class="row-actions">
+              <button class="icon-btn" data-tooltip="Restore">↺</button>
+              <button class="icon-btn" data-tooltip="More">⋯</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="grid-2">
+
+      <!-- ---------- CHART ----------
+           Gridlines, axis numbers, a summary value and a range selector.
+           7 bars for 7 days: the bar count matches the period. -->
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Clicks</h2>
+            <div class="subtle" style="font-size:12px">
+              <span class="num" style="font-weight:600;color:var(--text-heading)">17,239</span>
+              &nbsp;last 7 days
+            </div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="chart">
+            <div class="y-axis"><span>4k</span><span>2k</span><span>0</span></div>
+            <div class="plot">
+              <div class="gridlines"><span></span><span></span><span></span></div>
+              <div class="bars">
+                <div class="bar-col"><div class="bar" style="height:52%"></div></div>
+                <div class="bar-col"><div class="bar" style="height:71%"></div></div>
+                <div class="bar-col"><div class="bar" style="height:44%"></div></div>
+                <div class="bar-col"><div class="bar" style="height:88%"></div></div>
+                <div class="bar-col"><div class="bar" style="height:63%"></div></div>
+                <div class="bar-col"><div class="bar" style="height:35%"></div></div>
+                <div class="bar-col"><div class="bar" style="height:57%"></div></div>
+              </div>
+              <div class="x-axis">
+                <span>M</span><span>T</span><span>W</span><span>T</span>
+                <span>F</span><span>S</span><span>S</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- EMPTY STATE ----------
+           First-run variant: points at the primary action, one next step. -->
+      <section class="card">
+        <div class="card-head"><h2>Custom domains</h2></div>
+        <div class="empty">
+          <div class="empty-art" aria-hidden="true">◇</div>
+          <h3>No domains yet</h3>
+          <p class="subtle" style="margin:var(--s2) 0 var(--s5);font-size:13px">
+            Connect a domain to brand your short links.
+          </p>
+          <button class="btn btn-primary">Add domain</button>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ---------- STATES + TOAST ---------- -->
+    <section class="card">
+      <div class="card-head"><h2>Component states</h2></div>
+      <div class="card-body" style="display:flex;flex-direction:column;gap:var(--s5)">
+
+        <div>
+          <div class="label" style="margin-bottom:var(--s2)">Buttons — default / hover / pressed / disabled</div>
+          <div style="display:flex;gap:var(--s2);flex-wrap:wrap">
+            <button class="btn btn-primary">Primary</button>
+            <button class="btn btn-secondary">Secondary</button>
+            <button class="btn btn-ghost">Ghost</button>
+            <button class="btn btn-primary" disabled>Disabled</button>
+            <!-- Destructive is red even though the brand is indigo -->
+            <button class="btn btn-danger">Delete</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="label" style="margin-bottom:var(--s2)">Semantic chips</div>
+          <div style="display:flex;gap:var(--s2);flex-wrap:wrap">
+            <span class="chip chip-success">Success</span>
+            <span class="chip chip-warning">Warning</span>
+            <span class="chip chip-danger">Failed</span>
+            <span class="chip chip-neutral">Draft</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="label" style="margin-bottom:var(--s2)">Toast — confirms a change the user couldn't watch happen</div>
+          <div class="toast">
+            <span style="color:var(--success-fg)">✓</span>
+            <span>Link created.</span>
+            <button class="btn btn-ghost" style="margin-left:var(--s3);padding:2px var(--s2)">Undo</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>
