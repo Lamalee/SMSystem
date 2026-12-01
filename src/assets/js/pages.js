@@ -59,18 +59,18 @@
         '</tbody></table></div>';
 
     var settingsBox =
-      '<div style="background:var(--color-bg-secondary);padding:14px;border-radius:var(--radius-md);margin-bottom:16px;border:1px solid var(--color-border);">' +
+      '<div style="background:var(--bg-subtle);padding:14px;border-radius:var(--radius-md);margin-bottom:16px;border:1px solid var(--border-color);border-left:4px solid #62A7EA;">' +
         '<div style="font-weight:600;margin-bottom:8px;font-size:13px;display:flex;align-items:center;justify-content:space-between;">' +
           '<span>⚙️ Cài đặt ngưỡng cảnh báo tùy chỉnh</span>' +
-          '<span style="font-size:11px;color:var(--color-text-muted);">(Mặc định: Tồn &ge; 10, Cận date &le; ' + warningThreshold + ' ngày)</span>' +
+          '<span style="font-size:11px;color:var(--text-muted);">(Mặc định: Tồn &ge; 10, Cận date &le; ' + warningThreshold + ' ngày)</span>' +
         '</div>' +
         '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">' +
           '<div style="flex:1;min-width:140px;">' +
-            '<label style="font-size:12px;color:var(--color-text-muted);display:block;margin-bottom:4px;">Tồn tối thiểu (' + App.escapeHtml(prod.unit) + ')</label>' +
+            '<label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Tồn tối thiểu (' + App.escapeHtml(prod.unit) + ')</label>' +
             '<input type="number" id="drawer-min-stock" class="form-control" value="' + (prod.min_stock || 10) + '" min="0" style="height:36px;font-size:13px;">' +
           '</div>' +
           '<div style="flex:1;min-width:140px;">' +
-            '<label style="font-size:12px;color:var(--color-text-muted);display:block;margin-bottom:4px;">Báo trước hết hạn (Ngày)</label>' +
+            '<label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Báo trước hết hạn (Ngày)</label>' +
             '<input type="number" id="drawer-exp-days" class="form-control" value="' + warningThreshold + '" min="1" max="365" style="height:36px;font-size:13px;">' +
           '</div>' +
           '<button type="button" class="btn btn-primary btn-sm" id="drawer-save-setting-btn" style="height:36px;white-space:nowrap;">Lưu cài đặt</button>' +
@@ -354,11 +354,11 @@
 
       bodySlot.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-card" style="border-top:3px solid var(--accent);"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value text-accent">' + App.formatVND(currSum.revenue) + '</div>' + formatDeltaHtml(currSum.revenue, prevSum.revenue) + '</div>' +
-          '<div class="kpi-card" style="border-top:3px solid #6366f1;"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(currSum.quantity) + '</div>' + formatDeltaHtml(currSum.quantity, prevSum.quantity) + '</div>' +
+          '<div class="kpi-card" style="border-top:3px solid #0C1B48;"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value text-accent">' + App.formatVND(currSum.revenue) + '</div>' + formatDeltaHtml(currSum.revenue, prevSum.revenue) + '</div>' +
+          '<div class="kpi-card" style="border-top:3px solid #62A7EA;"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(currSum.quantity) + '</div>' + formatDeltaHtml(currSum.quantity, prevSum.quantity) + '</div>' +
           '<div class="kpi-card" style="border-top:3px solid var(--success);"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value text-success">' + App.formatVND(currSum.profit) + '</div>' + formatDeltaHtml(currSum.profit, prevSum.profit) + '</div>' +
-          '<div class="kpi-card" style="border-top:3px solid #0ea5e9;"><div class="kpi-label">Tổng tồn kho hiện tại</div><div class="kpi-value">' + App.formatNumber(totalStock) + '</div><div class="kpi-delta neutral">Đơn vị lưu kho theo lô</div></div>' +
-          '<div class="kpi-card" style="border-top:3px solid ' + (alerts.totalCount > 0 ? 'var(--danger)' : 'var(--success)') + ';"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (alerts.totalCount > 0 ? 'text-danger' : '') + '">' + alerts.totalCount + '</div><div class="kpi-delta ' + (alerts.totalCount > 0 ? 'down' : 'up') + '">Tồn thấp: ' + alerts.lowStock.length + ' · Cận hạn: ' + alerts.nearExpiry.length + '</div></div>' +
+          '<div class="kpi-card" style="border-top:3px solid #F2EA1E;"><div class="kpi-label">Tổng tồn kho hiện tại</div><div class="kpi-value">' + App.formatNumber(totalStock) + '</div><div class="kpi-delta neutral">Đơn vị lưu kho theo lô</div></div>' +
+          '<div class="kpi-card" style="border-top:3px solid ' + (alerts.totalCount > 0 ? 'var(--danger)' : '#62A7EA') + ';"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (alerts.totalCount > 0 ? 'text-danger' : '') + '">' + alerts.totalCount + '</div><div class="kpi-delta ' + (alerts.totalCount > 0 ? 'down' : 'up') + '">Tồn thấp: ' + alerts.lowStock.length + ' · Cận hạn: ' + alerts.nearExpiry.length + '</div></div>' +
         '</div>' +
         '<div class="grid-chart-main">' +
           '<div class="card">' +
@@ -409,9 +409,11 @@
             datasets: [{
               label: 'Doanh thu (₫)',
               data: dailyDates.map(function (d) { return dailyMap[d]; }),
-              borderColor: colors.palette[0],
-              backgroundColor: colors.isDark ? 'rgba(59, 130, 246, 0.14)' : 'rgba(29, 78, 216, 0.08)',
-              borderWidth: 2,
+              borderColor: colors.isDark ? '#62A7EA' : '#0C1B48',
+              backgroundColor: colors.isDark ? 'rgba(98, 167, 234, 0.2)' : 'rgba(98, 167, 234, 0.22)',
+              pointBackgroundColor: '#F2EA1E',
+              pointBorderColor: '#0C1B48',
+              borderWidth: 2.2,
               fill: true,
               tension: 0.25,
               pointRadius: dailyDates.length > 35 ? 1 : 2.5
@@ -456,8 +458,8 @@
             datasets: [{
               data: D.categories.map(function (c) { return catMap[c.id]; }),
               backgroundColor: colors.palette,
-              borderWidth: 1,
-              borderColor: colors.isDark ? '#111827' : '#ffffff'
+              borderWidth: 1.5,
+              borderColor: colors.isDark ? '#0C1B48' : '#ffffff'
             }]
           },
           options: {

@@ -68,18 +68,18 @@
     var isDark = document.documentElement.classList.contains('dark');
     return {
       isDark: isDark,
-      text: isDark ? '#cbd5e1' : '#475569',
-      title: isDark ? '#f1f5f9' : '#0f172a',
-      grid: isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.07)',
-      tooltipBg: isDark ? '#0f172a' : '#1e293b',
-      tooltipBorder: isDark ? '#334155' : '#0f172a',
-      // Enterprise Navy/Blue + Emerald + Amber + Slate palette
+      text: isDark ? '#CBE0F8' : '#334A7C',
+      title: isDark ? '#FFFFFF' : '#0C1B48',
+      grid: isDark ? 'rgba(98, 167, 234, 0.16)' : 'rgba(12, 27, 72, 0.07)',
+      tooltipBg: '#0C1B48',
+      tooltipBorder: '#62A7EA',
+      // Brand Palette: #0C1B48, #62A7EA, #F2EA1E + Semantic accents
       palette: [
-        isDark ? '#3b82f6' : '#1d4ed8', // Primary Blue
-        isDark ? '#38bdf8' : '#0284c7', // Sky Blue
+        isDark ? '#62A7EA' : '#0C1B48', // Primary Brand (#0C1B48 / #62A7EA)
+        isDark ? '#F2EA1E' : '#62A7EA', // Secondary Brand / Highlight
+        isDark ? '#38bdf8' : '#F2EA1E', // Highlight Accent (#F2EA1E)
         isDark ? '#22c55e' : '#16a34a', // Emerald Green
-        isDark ? '#f59e0b' : '#d97706', // Amber Warning
-        isDark ? '#94a3b8' : '#64748b', // Slate Neutral
+        isDark ? '#8FB8E8' : '#334A7C', // Navy/Sky Muted
         isDark ? '#ef4444' : '#dc2626'  // Crimson Danger
       ]
     };
@@ -911,9 +911,9 @@
 
     var sMarketLogoSvg =
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">' +
-        '<rect width="24" height="24" rx="6" fill="#2563EB"/>' +
+        '<rect x="0.75" y="0.75" width="22.5" height="22.5" rx="5.5" fill="#0C1B48" stroke="#62A7EA" stroke-width="1.5"/>' +
         '<path d="M7 16.5C7 16.5 8 18 12 18C16 18 17 15.8 17 14.5C17 12.2 14.5 11.5 12 11C9.5 10.5 7.5 9.8 7.5 7.8C7.5 6.2 9 5 12 5C15 5 16.2 6.5 16.2 6.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>' +
-        '<circle cx="18" cy="6" r="2" fill="#38BDF8"/>' +
+        '<circle cx="18" cy="6" r="2.3" fill="#F2EA1E"/>' +
       '</svg>';
 
     var rootEl = document.getElementById('app-root');
