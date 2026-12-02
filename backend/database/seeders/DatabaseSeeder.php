@@ -142,5 +142,8 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
         }
+
+        // 6. Seed dữ liệu vận hành mẫu (nhập kho, bán hàng, lịch sử import & lỗi) để kiểm thử đầy đủ
+        $this->call(DemoOperationalDataSeeder::class);
     }
 }

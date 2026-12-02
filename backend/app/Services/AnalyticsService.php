@@ -14,8 +14,8 @@ class AnalyticsService
     protected function getFilterMeta(): array
     {
         return [
-            'branches' => Branch::where('status', 'ACTIVE')->orderBy('id')->get(['id', 'code', 'name']),
-            'categories' => Category::orderBy('id')->get(['id', 'code', 'name']),
+            'branches' => Branch::where('status', 'ACTIVE')->orderBy('id')->get(['id', 'name', 'address']),
+            'categories' => Category::orderBy('id')->get(['id', 'name']),
             'products' => Product::where('status', 'ACTIVE')->orderBy('id')->get(['id', 'code', 'name', 'category_id', 'unit']),
         ];
     }

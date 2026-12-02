@@ -462,8 +462,8 @@
           '<div class="grid-2 mt-16">' +
             '<div class="card">' +
               '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chạy</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
-              (topFast.length === 0
-                ? App.renderEmptyState('Chưa có dữ liệu bán chạy trong kỳ')
+              ((!hasSales || topFast.length === 0)
+                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
                 : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
                   topFast.map(function (it) {
                     return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
@@ -472,8 +472,8 @@
             '</div>' +
             '<div class="card">' +
               '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chậm</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
-              (topSlow.length === 0
-                ? App.renderEmptyState('Chưa có danh mục sản phẩm')
+              ((!hasSales || topSlow.length === 0)
+                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
                 : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
                   topSlow.map(function (it) {
                     return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
