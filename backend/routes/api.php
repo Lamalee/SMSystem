@@ -57,6 +57,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu)
         Route::patch('/settings/{productId}', [InventoryController::class, 'updateSettings']);
 
+        // Xác nhận đã xử lý & xóa lô hàng cận hạn / hết hạn
+        Route::delete('/lots/{storageId}', [InventoryController::class, 'deleteLot']);
+
         // Toàn chuỗi (UC-14, UC-15) - Chỉ dành cho Quản lý chuỗi
         Route::middleware('role:CHAIN_MANAGER')->group(function () {
             Route::get('/chain', [InventoryController::class, 'chainInventory']);

@@ -379,15 +379,24 @@ class ImportService
                 $rowErrors[] = ['field' => 'batch_code', 'code' => 'REQUIRED', 'reason' => 'Mã lô hàng không được để trống'];
             }
 
-            if ($importDate === '' || ! $this->isValidDate($importDate)) {
-                $rowErrors[] = ['field' => 'import_date', 'code' => 'INVALID_DATE', 'reason' => 'Ngày nhập không hợp lệ (định dạng YYYY-MM-DD)'];
+            $normalizedImportDate = $this->normalizeDate($importDate);
+            if ($normalizedImportDate === null) {
+                $rowErrors[] = ['field' => 'import_date', 'code' => 'INVALID_DATE', 'reason' => 'Ngày nhập không hợp lệ (hỗ trợ YYYY-MM-DD hoặc DD/MM/YYYY)'];
+            } else {
+                $importDate = $normalizedImportDate;
             }
 
-            if ($expiryDate !== '') {
-                if (! $this->isValidDate($expiryDate)) {
-                    $rowErrors[] = ['field' => 'expiry_date', 'code' => 'INVALID_DATE', 'reason' => 'Hạn sử dụng không hợp lệ (định dạng YYYY-MM-DD)'];
-                } elseif ($importDate !== '' && $expiryDate < $importDate) {
-                    $rowErrors[] = ['field' => 'expiry_date', 'code' => 'EXPIRY_BEFORE_IMPORT', 'reason' => "Hạn dùng ({$expiryDate}) không được trước ngày nhập ({$importDate})"];
+            if ($expiryDate === '') {
+                $rowErrors[] = ['field' => 'expiry_date', 'code' => 'REQUIRED', 'reason' => 'Hạn sử dụng không được để trống (hỗ trợ YYYY-MM-DD hoặc DD/MM/YYYY)'];
+            } else {
+                $normalizedExpiryDate = $this->normalizeDate($expiryDate);
+                if ($normalizedExpiryDate === null) {
+                    $rowErrors[] = ['field' => 'expiry_date', 'code' => 'INVALID_DATE', 'reason' => 'Hạn sử dụng không hợp lệ (hỗ trợ YYYY-MM-DD hoặc DD/MM/YYYY)'];
+                } else {
+                    $expiryDate = $normalizedExpiryDate;
+                    if ($normalizedImportDate !== null && $expiryDate < $importDate) {
+                        $rowErrors[] = ['field' => 'expiry_date', 'code' => 'EXPIRY_BEFORE_IMPORT', 'reason' => "Hạn dùng ({$expiryDate}) không được trước ngày nhập ({$importDate})"];
+                    }
                 }
             }
 
@@ -473,10 +482,14 @@ class ImportService
                 $rowErrors[] = ['field' => 'product_code', 'code' => 'PRODUCT_NOT_FOUND', 'reason' => "Mã sản phẩm không tồn tại hoặc ngừng kinh doanh: {$productCode}"];
             }
 
-            if ($saleDate === '' || ! $this->isValidDate($saleDate)) {
-                $rowErrors[] = ['field' => 'sale_date', 'code' => 'INVALID_DATE', 'reason' => 'Ngày bán không hợp lệ (YYYY-MM-DD)'];
-            } elseif ($saleDate > $today) {
-                $rowErrors[] = ['field' => 'sale_date', 'code' => 'FUTURE_DATE', 'reason' => 'Ngày bán không được lớn hơn ngày hiện tại'];
+            $normalizedSaleDate = $this->normalizeDate($saleDate);
+            if ($normalizedSaleDate === null) {
+                $rowErrors[] = ['field' => 'sale_date', 'code' => 'INVALID_DATE', 'reason' => 'Ngày bán không hợp lệ (hỗ trợ YYYY-MM-DD hoặc DD/MM/YYYY)'];
+            } else {
+                $saleDate = $normalizedSaleDate;
+                if ($saleDate > $today) {
+                    $rowErrors[] = ['field' => 'sale_date', 'code' => 'FUTURE_DATE', 'reason' => 'Ngày bán không được lớn hơn ngày hiện tại'];
+                }
             }
 
             if (! is_numeric($qty) || (float) $qty <= 0) {
@@ -565,10 +578,51 @@ class ImportService
         return $actualClean === $expectedClean;
     }
 
+    private function normalizeDate(string $raw): ?string
+    {
+        $val = trim(preg_replace('/^\xEF\xBB\xBF/', '', $raw));
+        if ($val === '') {
+            return null;
+        }
+
+        // Bỏ phần giờ nếu có (VD: 2026-11-01T00:00:00Z hoặc 01/11/2026 08:30:00)
+        $val = preg_replace('/[T\s].*$/', '', $val);
+
+        // 1. YYYY-MM-DD hoặc YYYY/MM/DD (kể cả 1 chữ số tháng/ngày)
+        if (preg_match('/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/', $val, $m)) {
+            $y = (int) $m[1];
+            $mo = (int) $m[2];
+            $d = (int) $m[3];
+            if ($y >= 1900 && $y <= 2100 && checkdate($mo, $d, $y)) {
+                return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+            }
+            return null;
+        }
+
+        // 2. DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (ưu tiên chuẩn Việt Nam; nếu phần 2 > 12 thì tự nhận diện MM/DD/YYYY của Excel US)
+        if (preg_match('/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/', $val, $m)) {
+            $p1 = (int) $m[1];
+            $p2 = (int) $m[2];
+            $y = (int) $m[3];
+            if ($y < 1900 || $y > 2100) {
+                return null;
+            }
+            // Chuẩn Việt Nam: DD/MM/YYYY
+            if (checkdate($p2, $p1, $y)) {
+                return sprintf('%04d-%02d-%02d', $y, $p2, $p1);
+            }
+            // Fallback chuẩn Excel US: MM/DD/YYYY (VD: 11/25/2026)
+            if (checkdate($p1, $p2, $y)) {
+                return sprintf('%04d-%02d-%02d', $y, $p1, $p2);
+            }
+            return null;
+        }
+
+        return null;
+    }
+
     private function isValidDate(string $date): bool
     {
-        $d = \DateTime::createFromFormat('Y-m-d', $date);
-
-        return $d && $d->format('Y-m-d') === $date;
+        return $this->normalizeDate($date) !== null;
     }
 }

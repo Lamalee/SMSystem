@@ -188,7 +188,14 @@ class AnalyticsService
         )
         ->groupBy('sale_date')
         ->orderBy('sale_date', 'asc')
-        ->get();
+        ->get()
+        ->map(fn ($row) => [
+            'sale_date' => is_object($row->sale_date) ? $row->sale_date->format('Y-m-d') : substr((string) $row->sale_date, 0, 10),
+            'daily_revenue' => (float) $row->daily_revenue,
+            'daily_profit' => (float) $row->daily_profit,
+            'daily_quantity' => (float) $row->daily_quantity,
+        ])
+        ->values();
 
         // Top sản phẩm bán chạy nhất chi nhánh
         $topProducts = (clone $query)->select(
@@ -306,7 +313,14 @@ class AnalyticsService
         )
         ->groupBy('sale_date')
         ->orderBy('sale_date', 'asc')
-        ->get();
+        ->get()
+        ->map(fn ($row) => [
+            'sale_date' => is_object($row->sale_date) ? $row->sale_date->format('Y-m-d') : substr((string) $row->sale_date, 0, 10),
+            'daily_revenue' => (float) $row->daily_revenue,
+            'daily_profit' => (float) $row->daily_profit,
+            'daily_quantity' => (float) $row->daily_quantity,
+        ])
+        ->values();
 
         // Top sản phẩm bán chạy toàn chuỗi
         $topProducts = (clone $query)->select(

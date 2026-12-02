@@ -894,23 +894,8 @@
     var scopeLabel = isChain ? 'Toàn chuỗi (4 chi nhánh)' : getBranchName(user.branch_id);
     var roleText = isChain ? 'Quản lý chuỗi' : 'Chủ chi nhánh';
 
-    var alerts = getInventoryAlerts(isChain ? null : user.branch_id);
     var bellReadStorageKey = LS_BELL_READ_PREFIX + (isChain ? 'chain' : user.branch_id);
-    var isBellRead = window.localStorage.getItem(bellReadStorageKey) === '1';
-
-    var previewAlerts = [];
-    alerts.lowStock.slice(0, 3).forEach(function (a) {
-      previewAlerts.push({
-        title: 'Tồn thấp: ' + a.product_name,
-        meta: (isChain ? a.branch_name + ' · ' : '') + 'Còn ' + a.qty_remaining + ' / Tối thiểu ' + a.min_stock
-      });
-    });
-    alerts.nearExpiry.slice(0, 3).forEach(function (a) {
-      previewAlerts.push({
-        title: 'Sắp hết hạn: ' + a.product_name,
-        meta: (isChain ? a.branch_name + ' · ' : '') + 'Lô ' + a.lot_code + ' · Còn ' + a.days_left + ' ngày'
-      });
-    });
+    var currentBellSignature = '';
 
     var navHtml = navGroups.map(function (grp) {
       var links = grp.items.map(function (it) {
@@ -927,16 +912,7 @@
       return '<div><div class="nav-group-label">' + escapeHtml(grp.group) + '</div><ul class="nav-list">' + links + '</ul></div>';
     }).join('');
 
-    var bellItemsHtml = previewAlerts.length
-      ? previewAlerts.map(function (item) {
-        return (
-          '<div class="bell-item">' +
-          '<div class="bell-item-title">' + escapeHtml(item.title) + '</div>' +
-          '<div class="bell-item-meta">' + escapeHtml(item.meta) + '</div>' +
-          '</div>'
-        );
-      }).join('')
-      : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
+    var bellItemsHtml = '<div class="bell-item"><div class="bell-item-meta">Đang tải cảnh báo tồn kho...</div></div>';
 
     var sMarketLogoSvg =
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">' +
@@ -978,16 +954,16 @@
       '<div class="bell-wrapper">' +
       '<button type="button" class="icon-btn" id="bell-toggle-btn" aria-label="Cảnh báo tồn kho" title="Cảnh báo tồn kho">' +
       getSvgIcon('bell').replace('<svg ', '<svg width="16" height="16" ') +
-      '<span class="bell-count' + (isBellRead ? ' read-cleared' : '') + '" id="bell-badge">' + alerts.totalCount + '</span>' +
+      '<span class="bell-count read-cleared" id="bell-badge">0</span>' +
       '</button>' +
       '<div class="bell-dropdown hidden" id="bell-dropdown">' +
       '<div class="bell-dropdown-header">' +
-      '<span>Cảnh báo tồn kho (' + alerts.totalCount + ')</span>' +
+      '<span id="bell-dropdown-title">Cảnh báo tồn kho (0)</span>' +
       '<button type="button" class="mark-read-btn" id="bell-mark-read-btn" title="Đánh dấu tất cả đã xem">' +
       '✓ Đánh dấu đã xem' +
       '</button>' +
       '</div>' +
-      '<div class="bell-dropdown-list">' + bellItemsHtml + '</div>' +
+      '<div class="bell-dropdown-list" id="bell-dropdown-list">' + bellItemsHtml + '</div>' +
       '<div class="bell-dropdown-footer">' +
       '<a href="' + roleBase + 'alerts.html">Xem tất cả cảnh báo</a>' +
       '</div>' +
@@ -1030,7 +1006,75 @@
     var bellBtn = document.getElementById('bell-toggle-btn');
     var bellDropdown = document.getElementById('bell-dropdown');
     var bellBadge = document.getElementById('bell-badge');
+    var bellTitle = document.getElementById('bell-dropdown-title');
+    var bellListEl = document.getElementById('bell-dropdown-list');
     var markReadBtn = document.getElementById('bell-mark-read-btn');
+
+    async function refreshBellNotifications() {
+      var token = getApiToken();
+      if (!token) return;
+      try {
+        var endpoint = isChain ? '/inventory/chain/alerts' : '/inventory/branch/alerts';
+        var resp = await fetch(API_BASE_URL + endpoint, {
+          headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token }
+        });
+        if (!resp.ok) return;
+        var json = await resp.json().catch(function () { return null; });
+        if (!json) return;
+
+        var lowList = json.low_stock_products || [];
+        var expList = (json.expired_batches || []).concat(json.expiring_batches || []);
+        var totalCount = lowList.length + expList.length;
+
+        var now = new Date();
+        var todayKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+        var lowSig = lowList.map(function (a) { return (a.branch_id || '') + ':' + a.product_id + ':' + a.min_stock; }).sort().join(',');
+        var expSig = expList.map(function (a) { return a.id + ':' + a.days_until_expiry; }).sort().join(',');
+        currentBellSignature = todayKey + '|' + totalCount + '|' + lowSig + '|' + expSig;
+
+        var savedSig = '';
+        try { savedSig = window.localStorage.getItem(bellReadStorageKey) || ''; } catch (_e) { }
+
+        if (bellBadge) {
+          bellBadge.textContent = String(totalCount);
+          if (totalCount === 0 || savedSig === currentBellSignature) {
+            bellBadge.classList.add('read-cleared');
+          } else {
+            bellBadge.classList.remove('read-cleared');
+          }
+        }
+        if (bellTitle) {
+          bellTitle.textContent = 'Cảnh báo tồn kho (' + totalCount + ')';
+        }
+        if (bellListEl) {
+          var items = [];
+          expList.slice(0, 3).forEach(function (a) {
+            var d = Number(a.days_until_expiry);
+            var statusLbl = d < 0 ? ('Quá hạn ' + Math.abs(d) + ' ngày') : ('Còn ' + d + ' ngày');
+            items.push({
+              title: (d < 0 ? 'Đã hết hạn: ' : 'Sắp hết hạn: ') + a.product_name,
+              meta: (isChain && a.branch_name ? a.branch_name + ' · ' : '') + 'Lô ' + a.batch_code + ' · ' + statusLbl
+            });
+          });
+          lowList.slice(0, 3).forEach(function (a) {
+            items.push({
+              title: 'Tồn thấp: ' + a.product_name,
+              meta: (isChain && a.branch_name ? a.branch_name + ' · ' : '') + 'Còn ' + formatNumber(a.current_stock) + ' / Tối thiểu ' + formatNumber(a.min_stock)
+            });
+          });
+          bellListEl.innerHTML = items.length
+            ? items.map(function (it) {
+              return '<div class="bell-item"><div class="bell-item-title">' + escapeHtml(it.title) + '</div><div class="bell-item-meta">' + escapeHtml(it.meta) + '</div></div>';
+            }).join('')
+            : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
+        }
+      } catch (_err) {
+        // Bỏ qua lỗi mạng tạm thời cho chuông thông báo
+      }
+    }
+
+    window.SMarketApp.refreshBellNotifications = refreshBellNotifications;
+    refreshBellNotifications();
 
     bellBtn.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -1041,12 +1085,12 @@
       markReadBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         try {
-          window.localStorage.setItem(bellReadStorageKey, '1');
+          window.localStorage.setItem(bellReadStorageKey, currentBellSignature || '1');
         } catch (err) { }
         if (bellBadge) {
           bellBadge.classList.add('read-cleared');
         }
-        showToast('Đã đánh dấu xem tất cả cảnh báo.', 'success');
+        showToast('Đã đánh dấu xem tất cả cảnh báo hôm nay.', 'success');
         bellDropdown.classList.add('hidden');
       });
     }
@@ -1104,6 +1148,7 @@
     filterSales: filterSales,
     summarizeSales: summarizeSales,
     getInventoryAlerts: getInventoryAlerts,
+    refreshBellNotifications: function () {},
     showToast: showToast,
     showModal: showModal,
     closeModal: closeModal,

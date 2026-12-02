@@ -500,4 +500,37 @@ class InventoryService
             'default_expiry_warning_days' => $product->default_expiry_warning_days,
         ];
     }
+
+    /**
+     * Xác nhận đã xử lý và xóa lô hàng cận hạn / hết hạn khỏi bảng storages
+     */
+    public function deleteStorageLot(int $storageId, ?int $scopedBranchId = null): array
+    {
+        $lot = Storage::with('product')->find($storageId);
+        if (! $lot) {
+            return [
+                'success' => false,
+                'status' => 404,
+                'message' => 'Không tìm thấy lô hàng cần xử lý.',
+            ];
+        }
+
+        if ($scopedBranchId !== null && (int) $lot->branch_id !== $scopedBranchId) {
+            return [
+                'success' => false,
+                'status' => 403,
+                'message' => 'Bạn không có quyền xử lý lô hàng thuộc chi nhánh khác.',
+            ];
+        }
+
+        $batchCode = $lot->code;
+        $productName = $lot->product?->name ?? 'sản phẩm';
+        $lot->delete();
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'message' => "Đã đánh dấu xử lý và xóa lô {$batchCode} ({$productName}) khỏi kho.",
+        ];
+    }
 }

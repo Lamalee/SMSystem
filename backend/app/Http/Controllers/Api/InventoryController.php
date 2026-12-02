@@ -124,4 +124,20 @@ class InventoryController extends Controller
 
         return response()->json($result);
     }
+
+    /**
+     * Đánh dấu đã xử lý và xóa lô hàng cận hạn / hết hạn khỏi kho
+     * DELETE /api/inventory/lots/{storageId}
+     */
+    public function deleteLot(Request $request, int $storageId): JsonResponse
+    {
+        $user = $request->user();
+        $scopedBranchId = $user->role === 'BRANCH_OWNER' ? (int) $user->branch_id : null;
+
+        $result = $this->inventoryService->deleteStorageLot($storageId, $scopedBranchId);
+        $status = $result['status'] ?? ($result['success'] ? 200 : 400);
+        unset($result['status']);
+
+        return response()->json($result, $status);
+    }
 }

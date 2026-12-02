@@ -27,6 +27,19 @@
     return y + '-' + m + '-' + d;
   }
 
+  function formatDateTimeDisplay(val) {
+    if (!val) return '—';
+    var s = String(val).trim();
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)/);
+    if (m) {
+      return m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4];
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      return App.formatDate(s.slice(0, 10));
+    }
+    return s;
+  }
+
   async function apiJson(path, options) {
     var opts = options || {};
     var headers = Object.assign({
@@ -196,6 +209,9 @@
             App.showToast((saveJson && saveJson.message) ? saveJson.message : 'Đã lưu cấu hình cảnh báo!', 'success');
             if (typeof onSettingsSaved === 'function') {
               onSettingsSaved();
+            }
+            if (typeof App.refreshBellNotifications === 'function') {
+              App.refreshBellNotifications();
             }
             openProductStockDrawer(productId, branchIdOrNull, isChain, onSettingsSaved);
           } catch (e) {
@@ -493,7 +509,10 @@
             return {
               type: 'line',
               data: {
-                labels: dailyTrends.map(function (d) { return String(d.sale_date).slice(5); }),
+                labels: dailyTrends.map(function (d) {
+                  var iso = String(d.sale_date || '').slice(0, 10);
+                  return iso.length === 10 ? (iso.slice(8, 10) + '/' + iso.slice(5, 7)) : iso;
+                }),
                 datasets: [{
                   label: 'Doanh thu (₫)',
                   data: dailyTrends.map(function (d) { return Number(d.daily_revenue || 0); }),
@@ -816,7 +835,7 @@
           contentHtml =
             '<div class="table-responsive"><table class="data-table"><thead><tr>' +
               (isChain ? '<th>Chi nhánh</th>' : '') +
-              '<th>Sản phẩm</th><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Mức độ</th><th class="text-right">Chi tiết</th>' +
+              '<th>Sản phẩm</th><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Mức độ</th><th class="text-right">Thao tác</th>' +
             '</tr></thead><tbody>' +
             pagedExp.rows.map(function (lot, idx) {
               var days = lot.days_until_expiry;
@@ -831,7 +850,10 @@
                 '<td class="text-right num">' + App.formatNumber(lot.qty_remaining) + '</td>' +
                 '<td class="text-right num fw-600">' + App.escapeHtml(daysText) + '</td>' +
                 '<td><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(tagText) + '</span></td>' +
-                '<td class="text-right"><button type="button" class="btn btn-secondary btn-sm">Xem</button></td>' +
+                '<td class="text-right" style="white-space:nowrap;">' +
+                  '<button type="button" class="btn btn-primary btn-sm alert-resolve-btn" data-idx="' + idx + '" title="Đánh dấu đã xử lý và xóa lô này khỏi kho" style="margin-right:6px;">✓ Đã xử lý</button>' +
+                  '<button type="button" class="btn btn-secondary btn-sm">Xem</button>' +
+                '</td>' +
               '</tr>';
             }).join('') +
             '</tbody></table></div>' +
@@ -863,6 +885,32 @@
         document.querySelectorAll('.alert-exp-row').forEach(function (tr) {
           tr.addEventListener('click', function () {
             openNearExpiryDrawer(curExpRows[Number(tr.getAttribute('data-idx'))]);
+          });
+        });
+        document.querySelectorAll('.alert-resolve-btn').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var lot = curExpRows[Number(btn.getAttribute('data-idx'))];
+            if (!lot) return;
+            App.showConfirm({
+              title: 'Xác nhận đã xử lý lô hàng',
+              message: 'Đánh dấu đã xử lý và xóa lô ' + lot.batch_code + ' (' + lot.product_name + ', tồn ' + App.formatNumber(lot.qty_remaining) + ') khỏi kho?',
+              confirmText: '✓ Đã xử lý & Xóa lô',
+              cancelText: 'Hủy',
+              danger: true,
+              onConfirm: async function () {
+                try {
+                  var res = await apiJson('/inventory/lots/' + lot.id, { method: 'DELETE' });
+                  App.showToast((res && res.message) ? res.message : 'Đã xử lý và xóa lô hàng khỏi kho.', 'success');
+                  await loadAlerts();
+                  if (typeof App.refreshBellNotifications === 'function') {
+                    App.refreshBellNotifications();
+                  }
+                } catch (err) {
+                  App.showToast(err.message || 'Không thể xóa lô hàng.', 'error');
+                }
+              }
+            });
           });
         });
         App.bindPagination('alerts-exp', function (next) { state.pageExp = next; drawAlerts(); });
@@ -1128,7 +1176,7 @@
   function renderImportPage(ctx, importType) {
     var isStorage = importType === 'STORAGE';
     var requiredCols = isStorage
-      ? ['product_code', 'batch_code', 'import_date (YYYY-MM-DD)', 'expiry_date (YYYY-MM-DD, tùy chọn)', 'qty_remaining']
+      ? ['product_code', 'batch_code', 'import_date (YYYY-MM-DD)', 'expiry_date (YYYY-MM-DD)', 'qty_remaining']
       : ['product_code', 'sale_date (YYYY-MM-DD)', 'quantity', 'unit_price', 'unit_cost'];
 
     var todayStr = new Date().toISOString().slice(0, 10);
@@ -1469,6 +1517,9 @@
               state.confirmedRecord = json;
               state.step = 5;
               App.showToast(json.message || 'Đã xác nhận import dữ liệu thành công!', 'success');
+              if (typeof App.refreshBellNotifications === 'function') {
+                App.refreshBellNotifications();
+              }
               render();
             } catch (err) {
               App.showToast('Lỗi kết nối máy chủ khi xác nhận import.', 'error');
@@ -1559,7 +1610,7 @@
         bodyHtml:
           '<div class="kv-grid">' +
             '<div><div class="kv-item-label">Người thực hiện</div><div class="kv-item-value">' + App.escapeHtml(uploaderName) + '</div></div>' +
-            '<div><div class="kv-item-label">Thời gian import</div><div class="kv-item-value num">' + App.escapeHtml(imp.imported_at || '') + '</div></div>' +
+            '<div><div class="kv-item-label">Thời gian import</div><div class="kv-item-value num">' + App.escapeHtml(formatDateTimeDisplay(imp.imported_at)) + '</div></div>' +
             '<div><div class="kv-item-label">Loại dữ liệu</div><div class="kv-item-value">' + App.escapeHtml(imp.import_type) + '</div></div>' +
             '<div><div class="kv-item-label">Ngày chốt</div><div class="kv-item-value num">' + (imp.as_of_date ? App.formatDate(String(imp.as_of_date).slice(0, 10)) : '—') + '</div></div>' +
             '<div><div class="kv-item-label">Tổng số dòng</div><div class="kv-item-value num">' + imp.total_rows + '</div></div>' +
@@ -1616,7 +1667,7 @@
           var sCls = stLabel === 'Thành công' ? 'status-success' : (stLabel === 'Một phần' ? 'status-warning' : 'status-danger');
           var asOf = imp.as_of_date ? App.formatDate(String(imp.as_of_date).slice(0, 10)) : '—';
           return '<tr class="row-clickable imp-hist-row" data-idx="' + idx + '">' +
-            '<td class="num">' + App.escapeHtml(imp.imported_at || '') + '</td>' +
+            '<td class="num">' + App.escapeHtml(formatDateTimeDisplay(imp.imported_at)) + '</td>' +
             '<td class="fw-600">' + App.escapeHtml(imp.file_name) + '</td>' +
             '<td><span class="status-tag status-info">' + App.escapeHtml(imp.import_type) + '</span></td>' +
             '<td class="num">' + asOf + '</td>' +
@@ -1952,7 +2003,13 @@
         return {
           type: gran === 'DAY' ? 'line' : 'bar',
           data: {
-            labels: sortedKeys.map(function (k) { return gran === 'DAY' ? k.slice(5) : k; }),
+            labels: sortedKeys.map(function (k) {
+              if (gran === 'DAY') {
+                var iso = String(k || '').slice(0, 10);
+                return iso.length === 10 ? (iso.slice(8, 10) + '/' + iso.slice(5, 7)) : iso;
+              }
+              return k;
+            }),
             datasets: [
               {
                 label: 'Doanh thu (₫)',
