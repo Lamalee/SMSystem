@@ -1,4 +1,4 @@
-product_code,batch_code,import_date,expiry_date,qty_received,qty_remaining
-SP001,LOT_TEST_01,2026-11-01,2027-05-01,100,85
-SP002,LOT_TEST_02,2026-11-10,2026-12-10,50,40
-SP003,LOT_TEST_03,2026-11-15,,120,120
+product_code,batch_code,import_date,expiry_date,qty_remaining
+SP001,LOT_TEST_01,2026-11-01,2027-05-01,85
+SP002,LOT_TEST_02,2026-11-10,2026-12-10,40
+SP003,LOT_TEST_03,2026-11-15,,120

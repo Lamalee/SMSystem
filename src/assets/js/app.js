@@ -8,7 +8,7 @@
   var LS_SESSION_KEY = 's_market_session';
   var LS_THEME_KEY = 's_market_theme';
   var LS_SIDEBAR_COLLAPSED = 's_market_sidebar_collapsed';
-  var API_BASE_URL = 'http://localhost:8000/api';
+  var API_BASE_URL = 'http://127.0.0.1:8000/api';
 
   var chartRegistry = {};
   var currentRootPrefix = '';
@@ -192,9 +192,13 @@
       return { ok: false, message: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.' };
     }
 
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+
     try {
       var response = await fetch(API_BASE_URL + '/auth/login', {
         method: 'POST',
+        signal: controller ? controller.signal : undefined,
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
@@ -224,15 +228,20 @@
 
       try {
         window.localStorage.setItem(LS_SESSION_KEY, JSON.stringify(sessionObj));
-      } catch (e) {}
+      } catch (e) { }
 
       return { ok: true, user: userObj, token: data.data.token };
     } catch (err) {
+      var isTimeout = err && err.name === 'AbortError';
       return {
         ok: false,
-        code: 'NETWORK_ERROR',
-        message: 'Không thể kết nối đến máy chủ Backend (http://localhost:8000). Vui lòng đảm bảo server Laravel đang chạy.'
+        code: isTimeout ? 'TIMEOUT_ERROR' : 'NETWORK_ERROR',
+        message: isTimeout
+          ? 'Máy chủ Backend hoặc MySQL đang bị treo (quá 8 giây không phản hồi). Vui lòng khởi động lại MySQL trên XAMPP và chạy lại "php artisan serve --port=8000".'
+          : 'Không thể kết nối đến máy chủ Backend (http://127.0.0.1:8000). Vui lòng đảm bảo server Laravel đang chạy.'
       };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -262,19 +271,38 @@
     return dangNhap(username, password);
   }
 
+  function getLoginPath(rootPrefix) {
+    var pathname = (window.location && window.location.pathname) ? window.location.pathname : '';
+    if (pathname.indexOf('/src/pages/') !== -1) {
+      return pathname.split('/src/pages/')[0] + '/login.html';
+    }
+    if (pathname.indexOf('/pages/') !== -1) {
+      return pathname.split('/pages/')[0] + '/login.html';
+    }
+    var prefix = rootPrefix !== undefined ? rootPrefix : (currentRootPrefix || '../../../');
+    return prefix + 'login.html';
+  }
+
   /**
    * Đăng xuất khỏi hệ thống (UC-02).
-   * Gửi request thu hồi Sanctum token trên server, xóa session local và điều hướng về login.html.
+   * Xóa session local ngay lập tức, gửi thông báo thu hồi Sanctum token (có timeout an toàn) và chuyển hướng về login.html.
    * Tương ứng với hàm dangXuat() / huySession() trong Note workflow.
    */
   async function dangXuat(rootPrefix) {
-    var prefix = rootPrefix !== undefined ? rootPrefix : currentRootPrefix;
     var token = getApiToken();
+    var targetUrl = getLoginPath(rootPrefix);
+
+    // Xóa ngay session ở trình duyệt để đảm bảo thoát phiên tức thì
+    clearSession();
 
     if (token) {
+      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = controller ? setTimeout(function () { controller.abort(); }, 1000) : null;
       try {
         await fetch(API_BASE_URL + '/auth/logout', {
           method: 'POST',
+          keepalive: true,
+          signal: controller ? controller.signal : undefined,
           headers: {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
@@ -282,12 +310,13 @@
           }
         });
       } catch (e) {
-        // Bỏ qua lỗi mạng nếu server tạm gián đoạn để đảm bảo client thoát an toàn
+        // Bỏ qua lỗi mạng hoặc timeout để luôn điều hướng về trang đăng nhập ngay
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
 
-    clearSession();
-    window.location.href = prefix + 'login.html';
+    window.location.replace(targetUrl);
   }
 
   /**
@@ -321,10 +350,10 @@
   }
 
   function requireAuth(expectedRole, rootPrefix) {
-    currentRootPrefix = rootPrefix || '../../';
+    currentRootPrefix = rootPrefix || '../../../';
     var user = getSession();
     if (!user) {
-      window.location.replace(currentRootPrefix + 'login.html');
+      window.location.replace(getLoginPath(currentRootPrefix));
       return null;
     }
     if (expectedRole && user.role !== expectedRole) {
@@ -440,8 +469,8 @@
 
     return (
       '<div class="pagination-bar">' +
-        '<span>Hiển thị ' + paged.startIdx + '–' + paged.endIdx + ' trên tổng ' + paged.total + ' mục</span>' +
-        '<div class="pagination-controls">' + btns + '</div>' +
+      '<span>Hiển thị ' + paged.startIdx + '–' + paged.endIdx + ' trên tổng ' + paged.total + ' mục</span>' +
+      '<div class="pagination-controls">' + btns + '</div>' +
       '</div>'
     );
   }
@@ -586,12 +615,12 @@
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML =
       '<div class="modal-box" role="dialog" aria-modal="true">' +
-        '<div class="modal-header">' +
-          '<h3 class="modal-title">' + escapeHtml(opts.title || '') + '</h3>' +
-          '<button type="button" class="icon-btn" id="modal-close-x" aria-label="Đóng">✕</button>' +
-        '</div>' +
-        '<div class="modal-body" id="modal-body-slot"></div>' +
-        '<div class="modal-footer" id="modal-footer-slot"></div>' +
+      '<div class="modal-header">' +
+      '<h3 class="modal-title">' + escapeHtml(opts.title || '') + '</h3>' +
+      '<button type="button" class="icon-btn" id="modal-close-x" aria-label="Đóng">✕</button>' +
+      '</div>' +
+      '<div class="modal-body" id="modal-body-slot"></div>' +
+      '<div class="modal-footer" id="modal-footer-slot"></div>' +
       '</div>';
 
     document.body.appendChild(backdrop);
@@ -633,15 +662,15 @@
     backdrop.className = 'drawer-backdrop';
     backdrop.innerHTML =
       '<aside class="drawer-panel" role="dialog" aria-modal="true">' +
-        '<div class="drawer-header">' +
-          '<div>' +
-            '<h3 class="drawer-title">' + escapeHtml(opts.title || '') + '</h3>' +
-            (opts.subtitle ? '<div class="drawer-subtitle">' + escapeHtml(opts.subtitle) + '</div>' : '') +
-          '</div>' +
-          '<button type="button" class="icon-btn" id="drawer-close-x" aria-label="Đóng">✕</button>' +
-        '</div>' +
-        '<div class="drawer-body" id="drawer-body-slot"></div>' +
-        '<div class="drawer-footer" id="drawer-footer-slot"></div>' +
+      '<div class="drawer-header">' +
+      '<div>' +
+      '<h3 class="drawer-title">' + escapeHtml(opts.title || '') + '</h3>' +
+      (opts.subtitle ? '<div class="drawer-subtitle">' + escapeHtml(opts.subtitle) + '</div>' : '') +
+      '</div>' +
+      '<button type="button" class="icon-btn" id="drawer-close-x" aria-label="Đóng">✕</button>' +
+      '</div>' +
+      '<div class="drawer-body" id="drawer-body-slot"></div>' +
+      '<div class="drawer-footer" id="drawer-footer-slot"></div>' +
       '</aside>';
 
     document.body.appendChild(backdrop);
@@ -696,9 +725,9 @@
   function renderEmptyState(title, desc, actionHtml) {
     return (
       '<div class="empty-state">' +
-        '<div class="empty-state-title">' + escapeHtml(title || 'Không có dữ liệu') + '</div>' +
-        (desc ? '<div class="empty-state-desc">' + escapeHtml(desc) + '</div>' : '') +
-        (actionHtml || '') +
+      '<div class="empty-state-title">' + escapeHtml(title || 'Không có dữ liệu') + '</div>' +
+      (desc ? '<div class="empty-state-desc">' + escapeHtml(desc) + '</div>' : '') +
+      (actionHtml || '') +
       '</div>'
     );
   }
@@ -851,7 +880,7 @@
     var pageKey = opts.pageKey;
     var pageTitle = opts.pageTitle;
     var expectedRole = opts.expectedRole;
-    var rootPrefix = opts.rootPrefix || '../../';
+    var rootPrefix = opts.rootPrefix || '../../../';
 
     var user = requireAuth(expectedRole, rootPrefix);
     if (!user) return null;
@@ -888,10 +917,10 @@
         var activeCls = it.key === pageKey ? ' active' : '';
         return (
           '<li>' +
-            '<a class="nav-link' + activeCls + '" href="' + roleBase + it.href + '" title="' + escapeHtml(it.label) + '">' +
-              getSvgIcon(it.icon) +
-              '<span>' + escapeHtml(it.label) + '</span>' +
-            '</a>' +
+          '<a class="nav-link' + activeCls + '" href="' + roleBase + it.href + '" title="' + escapeHtml(it.label) + '">' +
+          getSvgIcon(it.icon) +
+          '<span>' + escapeHtml(it.label) + '</span>' +
+          '</a>' +
           '</li>'
         );
       }).join('');
@@ -900,82 +929,82 @@
 
     var bellItemsHtml = previewAlerts.length
       ? previewAlerts.map(function (item) {
-          return (
-            '<div class="bell-item">' +
-              '<div class="bell-item-title">' + escapeHtml(item.title) + '</div>' +
-              '<div class="bell-item-meta">' + escapeHtml(item.meta) + '</div>' +
-            '</div>'
-          );
-        }).join('')
+        return (
+          '<div class="bell-item">' +
+          '<div class="bell-item-title">' + escapeHtml(item.title) + '</div>' +
+          '<div class="bell-item-meta">' + escapeHtml(item.meta) + '</div>' +
+          '</div>'
+        );
+      }).join('')
       : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
 
     var sMarketLogoSvg =
       '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">' +
-        '<rect x="0.75" y="0.75" width="22.5" height="22.5" rx="5.5" fill="#0C1B48" stroke="#62A7EA" stroke-width="1.5"/>' +
-        '<path d="M7 16.5C7 16.5 8 18 12 18C16 18 17 15.8 17 14.5C17 12.2 14.5 11.5 12 11C9.5 10.5 7.5 9.8 7.5 7.8C7.5 6.2 9 5 12 5C15 5 16.2 6.5 16.2 6.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>' +
-        '<circle cx="18" cy="6" r="2.3" fill="#F2EA1E"/>' +
+      '<rect x="0.75" y="0.75" width="22.5" height="22.5" rx="5.5" fill="#0C1B48" stroke="#62A7EA" stroke-width="1.5"/>' +
+      '<path d="M7 16.5C7 16.5 8 18 12 18C16 18 17 15.8 17 14.5C17 12.2 14.5 11.5 12 11C9.5 10.5 7.5 9.8 7.5 7.8C7.5 6.2 9 5 12 5C15 5 16.2 6.5 16.2 6.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<circle cx="18" cy="6" r="2.3" fill="#F2EA1E"/>' +
       '</svg>';
 
     var rootEl = document.getElementById('app-root');
     rootEl.innerHTML =
       '<div class="app-shell">' +
-        '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>' +
-        '<aside class="sidebar" id="app-sidebar">' +
-          '<div class="sidebar-header">' +
-            '<a href="' + roleBase + 'dashboard.html" class="sidebar-brand">' +
-              '<span class="sidebar-brand-mark">' + sMarketLogoSvg + '</span>' +
-              '<span class="sidebar-brand-text">S_MARKET</span>' +
-            '</a>' +
-            '<button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên">«</button>' +
-            '<button type="button" class="sidebar-close-btn" id="sidebar-close-btn" aria-label="Đóng menu">✕</button>' +
-          '</div>' +
-          '<div class="sidebar-scope-info">' +
-            '<div>' + escapeHtml(roleText) + '</div>' +
-            '<div class="sidebar-scope-name">' + escapeHtml(scopeLabel) + '</div>' +
-          '</div>' +
-          '<nav class="sidebar-nav" aria-label="Điều hướng chính">' + navHtml + '</nav>' +
-        '</aside>' +
-        '<div class="main-wrapper">' +
-          '<header class="top-header">' +
-            '<div class="header-left">' +
-              '<button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Mở menu">☰</button>' +
-              '<div class="page-title-block">' +
-                '<div class="breadcrumb"><span>S_Market</span><span class="breadcrumb-sep">/</span><span>' + escapeHtml(navMeta.group) + '</span><span class="breadcrumb-sep">/</span><span>' + escapeHtml(pageTitle) + '</span></div>' +
-                '<h1 class="page-title">' + escapeHtml(pageTitle) + '</h1>' +
-              '</div>' +
-            '</div>' +
-            '<div class="header-right">' +
-              '<button type="button" class="icon-btn" id="theme-toggle-btn"></button>' +
-              '<div class="bell-wrapper">' +
-                '<button type="button" class="icon-btn" id="bell-toggle-btn" aria-label="Cảnh báo tồn kho" title="Cảnh báo tồn kho">' +
-                  getSvgIcon('bell').replace('<svg ', '<svg width="16" height="16" ') +
-                  '<span class="bell-count' + (isBellRead ? ' read-cleared' : '') + '" id="bell-badge">' + alerts.totalCount + '</span>' +
-                '</button>' +
-                '<div class="bell-dropdown hidden" id="bell-dropdown">' +
-                  '<div class="bell-dropdown-header">' +
-                    '<span>Cảnh báo tồn kho (' + alerts.totalCount + ')</span>' +
-                    '<button type="button" class="mark-read-btn" id="bell-mark-read-btn" title="Đánh dấu tất cả đã xem">' +
-                      '✓ Đánh dấu đã xem' +
-                    '</button>' +
-                  '</div>' +
-                  '<div class="bell-dropdown-list">' + bellItemsHtml + '</div>' +
-                  '<div class="bell-dropdown-footer">' +
-                    '<a href="' + roleBase + 'alerts.html">Xem tất cả cảnh báo</a>' +
-                  '</div>' +
-                '</div>' +
-              '</div>' +
-              '<div class="user-chip">' +
-                '<div class="user-avatar">' + escapeHtml(getInitials(user.full_name)) + '</div>' +
-                '<div class="user-meta">' +
-                  '<div class="user-name">' + escapeHtml(user.full_name) + '</div>' +
-                  '<div class="user-role">' + escapeHtml(roleText) + '</div>' +
-                '</div>' +
-              '</div>' +
-              '<button type="button" class="btn btn-secondary btn-sm" id="logout-btn">Đăng xuất</button>' +
-            '</div>' +
-          '</header>' +
-          '<main class="main-content" id="page-content"></main>' +
-        '</div>' +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>' +
+      '<aside class="sidebar" id="app-sidebar">' +
+      '<div class="sidebar-header">' +
+      '<a href="' + roleBase + 'dashboard.html" class="sidebar-brand">' +
+      '<span class="sidebar-brand-mark">' + sMarketLogoSvg + '</span>' +
+      '<span class="sidebar-brand-text">S_MARKET</span>' +
+      '</a>' +
+      '<button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên">«</button>' +
+      '<button type="button" class="sidebar-close-btn" id="sidebar-close-btn" aria-label="Đóng menu">✕</button>' +
+      '</div>' +
+      '<div class="sidebar-scope-info">' +
+      '<div>' + escapeHtml(roleText) + '</div>' +
+      '<div class="sidebar-scope-name">' + escapeHtml(scopeLabel) + '</div>' +
+      '</div>' +
+      '<nav class="sidebar-nav" aria-label="Điều hướng chính">' + navHtml + '</nav>' +
+      '</aside>' +
+      '<div class="main-wrapper">' +
+      '<header class="top-header">' +
+      '<div class="header-left">' +
+      '<button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Mở menu">☰</button>' +
+      '<div class="page-title-block">' +
+      '<div class="breadcrumb"><span>S_Market</span><span class="breadcrumb-sep">/</span><span>' + escapeHtml(navMeta.group) + '</span><span class="breadcrumb-sep">/</span><span>' + escapeHtml(pageTitle) + '</span></div>' +
+      '<h1 class="page-title">' + escapeHtml(pageTitle) + '</h1>' +
+      '</div>' +
+      '</div>' +
+      '<div class="header-right">' +
+      '<button type="button" class="icon-btn" id="theme-toggle-btn"></button>' +
+      '<div class="bell-wrapper">' +
+      '<button type="button" class="icon-btn" id="bell-toggle-btn" aria-label="Cảnh báo tồn kho" title="Cảnh báo tồn kho">' +
+      getSvgIcon('bell').replace('<svg ', '<svg width="16" height="16" ') +
+      '<span class="bell-count' + (isBellRead ? ' read-cleared' : '') + '" id="bell-badge">' + alerts.totalCount + '</span>' +
+      '</button>' +
+      '<div class="bell-dropdown hidden" id="bell-dropdown">' +
+      '<div class="bell-dropdown-header">' +
+      '<span>Cảnh báo tồn kho (' + alerts.totalCount + ')</span>' +
+      '<button type="button" class="mark-read-btn" id="bell-mark-read-btn" title="Đánh dấu tất cả đã xem">' +
+      '✓ Đánh dấu đã xem' +
+      '</button>' +
+      '</div>' +
+      '<div class="bell-dropdown-list">' + bellItemsHtml + '</div>' +
+      '<div class="bell-dropdown-footer">' +
+      '<a href="' + roleBase + 'alerts.html">Xem tất cả cảnh báo</a>' +
+      '</div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="user-chip">' +
+      '<div class="user-avatar">' + escapeHtml(getInitials(user.full_name)) + '</div>' +
+      '<div class="user-meta">' +
+      '<div class="user-name">' + escapeHtml(user.full_name) + '</div>' +
+      '<div class="user-role">' + escapeHtml(roleText) + '</div>' +
+      '</div>' +
+      '</div>' +
+      '<button type="button" class="btn btn-secondary btn-sm" id="logout-btn">Đăng xuất</button>' +
+      '</div>' +
+      '</header>' +
+      '<main class="main-content" id="page-content"></main>' +
+      '</div>' +
       '</div>';
 
     applyTheme(getPreferredTheme());
@@ -1013,7 +1042,7 @@
         e.stopPropagation();
         try {
           window.localStorage.setItem(bellReadStorageKey, '1');
-        } catch (err) {}
+        } catch (err) { }
         if (bellBadge) {
           bellBadge.classList.add('read-cleared');
         }

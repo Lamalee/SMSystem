@@ -88,6 +88,21 @@ class InventoryController extends Controller
     }
 
     /**
+     * Chi tiết các lô hàng của 1 sản phẩm (cho Drawer Tồn kho)
+     * GET /api/inventory/products/{productId}/lots
+     */
+    public function productLots(Request $request, int $productId): JsonResponse
+    {
+        $user = $request->user();
+        $branchId = $user->role === 'BRANCH_OWNER'
+            ? $user->branch_id
+            : ($request->query('branch_id') ? (int) $request->query('branch_id') : null);
+
+        $data = $this->inventoryService->getProductLots($productId, $branchId ? (int) $branchId : null);
+        return response()->json($data);
+    }
+
+    /**
      * Cài đặt ngưỡng cảnh báo (Cận date & Tồn kho tối thiểu)
      * PUT/PATCH /api/inventory/settings/{productId}
      */

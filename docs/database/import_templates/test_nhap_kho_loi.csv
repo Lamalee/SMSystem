@@ -1,4 +1,4 @@
-product_code,batch_code,import_date,expiry_date,qty_received,qty_remaining
-SP999_KHONG_TON_TAI,LOT_ERR_01,2026-11-01,2027-05-01,100,80
-SP001,LOT_ERR_02,2026-11-10,2026-10-01,50,40
-SP002,LOT_ERR_03,2026-11-15,2027-01-01,50,90
+product_code,batch_code,import_date,expiry_date,qty_remaining
+SP999_KHONG_TON_TAI,LOT_ERR_01,2026-11-01,2027-05-01,80
+SP001,LOT_ERR_02,2026-11-10,2026-10-01,40
+SP002,LOT_ERR_03,2026-11-15,2027-01-01,-5

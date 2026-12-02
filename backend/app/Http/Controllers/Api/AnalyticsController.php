@@ -35,6 +35,7 @@ class AnalyticsController extends Controller
             'from' => $request->query('from'),
             'to' => $request->query('to'),
             'category_id' => $request->query('category_id'),
+            'product_id' => $request->query('product_id'),
         ];
 
         $data = $this->analyticsService->getBranchRevenue((int)$branchId, $filters);
@@ -50,6 +51,9 @@ class AnalyticsController extends Controller
         $filters = [
             'from' => $request->query('from'),
             'to' => $request->query('to'),
+            'branch_id' => $request->query('branch_id'),
+            'category_id' => $request->query('category_id'),
+            'product_id' => $request->query('product_id'),
         ];
 
         $data = $this->analyticsService->getChainRevenue($filters);
@@ -65,6 +69,7 @@ class AnalyticsController extends Controller
         $filters = [
             'from' => $request->query('from'),
             'to' => $request->query('to'),
+            'branch_id' => $request->query('branch_id'),
             'category_id' => $request->query('category_id'),
             'search' => $request->query('search'),
             'per_page' => $request->query('per_page', 15),
@@ -87,6 +92,9 @@ class AnalyticsController extends Controller
 
         $filters = [
             'days' => $request->query('days', 30),
+            'from' => $request->query('from'),
+            'to' => $request->query('to'),
+            'category_id' => $request->query('category_id'),
         ];
 
         $data = $this->analyticsService->getSalesPerformance($branchId ? (int)$branchId : null, $filters);

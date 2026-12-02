@@ -1,5 +1,5 @@
-product_code,batch_code,import_date,expiry_date,qty_received,qty_remaining
-SP001,LOT001,2026-11-01,2027-05-01,100,80
-SP001,LOT002,2026-11-10,2027-06-10,50,35
-SP002,LOT003,2026-10-15,2026-12-15,100,20
-SP003,LOT004,2026-11-20,,80,80
+product_code,batch_code,import_date,expiry_date,qty_remaining
+SP001,LOT001,2026-11-01,2027-05-01,80
+SP001,LOT002,2026-11-10,2027-06-10,35
+SP002,LOT003,2026-10-15,2026-12-15,20
+SP003,LOT004,2026-11-20,,80

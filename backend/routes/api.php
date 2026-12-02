@@ -52,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Chi nhánh (UC-05, UC-06)
         Route::get('/branch', [InventoryController::class, 'branchInventory']);
         Route::get('/branch/alerts', [InventoryController::class, 'branchAlerts']);
+        Route::get('/products/{productId}/lots', [InventoryController::class, 'productLots']);
         
         // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu)
         Route::patch('/settings/{productId}', [InventoryController::class, 'updateSettings']);

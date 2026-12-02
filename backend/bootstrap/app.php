@@ -35,10 +35,16 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(function (ValidationException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
+                $errors = $e->errors();
+                $firstGroup = reset($errors);
+                $firstMessage = is_array($firstGroup) && !empty($firstGroup)
+                    ? $firstGroup[0]
+                    : 'Vui lòng kiểm tra lại thông tin đã nhập.';
+
                 return response()->json([
                     'code' => 'VALIDATION_FAILED',
-                    'message' => 'Dữ liệu gửi lên không hợp lệ.',
-                    'details' => $e->errors(),
+                    'message' => $firstMessage,
+                    'details' => $errors,
                 ], 422);
             }
         });

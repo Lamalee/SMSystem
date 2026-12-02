@@ -31,7 +31,7 @@ class AuthService
         // Trường hợp 1: Không tìm thấy username hoặc sai mật khẩu
         if (! $user || ! Hash::check($password, $user->password_hash)) {
             throw ValidationException::withMessages([
-                'auth' => ['Tên đăng nhập hoặc mật khẩu không chính xác.'],
+                'auth' => ['Tên đăng nhập hoặc mật khẩu không đúng.'],
             ])->status(401);
         }
 

@@ -11,6 +11,137 @@ use Illuminate\Support\Facades\DB;
 
 class AnalyticsService
 {
+    protected function getFilterMeta(): array
+    {
+        return [
+            'branches' => Branch::where('status', 'ACTIVE')->orderBy('id')->get(['id', 'code', 'name']),
+            'categories' => Category::orderBy('id')->get(['id', 'code', 'name']),
+            'products' => Product::where('status', 'ACTIVE')->orderBy('id')->get(['id', 'code', 'name', 'category_id', 'unit']),
+        ];
+    }
+
+    protected function buildDashboardExtras(?int $branchId, string $from, string $to, ?int $categoryId = null, ?int $productId = null): array
+    {
+        $fromTs = strtotime($from);
+        $toTs = strtotime($to);
+        $spanDays = max(1, (int)round(($toTs - $fromTs) / 86400) + 1);
+        $prevTo = date('Y-m-d', strtotime($from . ' -1 day'));
+        $prevFrom = date('Y-m-d', strtotime($prevTo . ' -' . ($spanDays - 1) . ' days'));
+
+        $prevQuery = SalesRecord::whereBetween('sale_date', [$prevFrom, $prevTo]);
+        if ($branchId) {
+            $prevQuery->where('branch_id', $branchId);
+        }
+        if ($productId) {
+            $prevQuery->where('product_id', $productId);
+        }
+        if ($categoryId) {
+            $prevQuery->whereHas('product', fn ($pq) => $pq->where('category_id', $categoryId));
+        }
+
+        $prevTotals = $prevQuery->select(
+            DB::raw('SUM(quantity * unit_price) as total_revenue'),
+            DB::raw('SUM(quantity * unit_cost) as total_cost'),
+            DB::raw('SUM(quantity) as total_quantity')
+        )->first();
+        $prevRev = (float)($prevTotals->total_revenue ?? 0);
+        $prevCost = (float)($prevTotals->total_cost ?? 0);
+
+        // Total current stock matching filters
+        $stockQuery = Storage::where('qty_remaining', '>', 0);
+        if ($branchId) {
+            $stockQuery->where('branch_id', $branchId);
+        }
+        if ($productId) {
+            $stockQuery->where('product_id', $productId);
+        }
+        if ($categoryId) {
+            $stockQuery->whereHas('product', fn ($pq) => $pq->where('category_id', $categoryId));
+        }
+        $totalStock = (float)$stockQuery->sum('qty_remaining');
+
+        // Category breakdown in current period
+        $catSalesQuery = SalesRecord::join('products', 'sales_records.product_id', '=', 'products.id')
+            ->join('categories', 'products.category_id', '=', 'categories.id')
+            ->whereBetween('sales_records.sale_date', [$from, $to]);
+        if ($branchId) {
+            $catSalesQuery->where('sales_records.branch_id', $branchId);
+        }
+        if ($productId) {
+            $catSalesQuery->where('sales_records.product_id', $productId);
+        }
+        if ($categoryId) {
+            $catSalesQuery->where('products.category_id', $categoryId);
+        }
+
+        $categoryBreakdown = $catSalesQuery->select(
+            'categories.id as category_id',
+            'categories.name as category_name',
+            DB::raw('SUM(sales_records.quantity) as total_sold'),
+            DB::raw('SUM(sales_records.quantity * sales_records.unit_price) as revenue'),
+            DB::raw('SUM(sales_records.quantity * (sales_records.unit_price - sales_records.unit_cost)) as profit')
+        )
+        ->groupBy('categories.id', 'categories.name')
+        ->orderByDesc('revenue')
+        ->get()
+        ->map(fn ($row) => [
+            'category_id' => (int)$row->category_id,
+            'category_name' => $row->category_name,
+            'total_sold' => (float)$row->total_sold,
+            'revenue' => (float)$row->revenue,
+            'profit' => (float)$row->profit,
+        ])
+        ->values();
+
+        // Top slow products (including 0-sale active products in scope)
+        $prodQuery = Product::with('category')->where('status', 'ACTIVE');
+        if ($categoryId) {
+            $prodQuery->where('category_id', $categoryId);
+        }
+        if ($productId) {
+            $prodQuery->where('id', $productId);
+        }
+        $activeProducts = $prodQuery->get();
+
+        $soldByProductQuery = SalesRecord::whereBetween('sale_date', [$from, $to]);
+        if ($branchId) {
+            $soldByProductQuery->where('branch_id', $branchId);
+        }
+        $soldByProduct = $soldByProductQuery->select(
+            'product_id',
+            DB::raw('SUM(quantity) as total_sold'),
+            DB::raw('SUM(quantity * unit_price) as revenue'),
+            DB::raw('SUM(quantity * (unit_price - unit_cost)) as profit')
+        )->groupBy('product_id')->get()->keyBy('product_id');
+
+        $slowProducts = $activeProducts->map(function ($p) use ($soldByProduct) {
+            $s = $soldByProduct->get($p->id);
+            return [
+                'product_id' => $p->id,
+                'product_code' => $p->code,
+                'product_name' => $p->name,
+                'category_name' => $p->category?->name,
+                'unit' => $p->unit,
+                'total_sold' => (float)($s->total_sold ?? 0),
+                'revenue' => (float)($s->revenue ?? 0),
+                'profit' => (float)($s->profit ?? 0),
+            ];
+        })->sortBy('total_sold')->take(5)->values();
+
+        return [
+            'prev_kpi' => [
+                'revenue' => $prevRev,
+                'cost' => $prevCost,
+                'profit' => $prevRev - $prevCost,
+                'total_quantity' => (float)($prevTotals->total_quantity ?? 0),
+            ],
+            'total_stock' => $totalStock,
+            'category_breakdown' => $categoryBreakdown,
+            'slow_products' => $slowProducts,
+            'meta' => $this->getFilterMeta(),
+        ];
+    }
+
     /**
      * Báo cáo doanh thu & lợi nhuận chi nhánh (UC-09)
      */
@@ -18,15 +149,21 @@ class AnalyticsService
     {
         $from = $filters['from'] ?? date('Y-m-d', strtotime('-30 days'));
         $to = $filters['to'] ?? date('Y-m-d');
+        $categoryId = !empty($filters['category_id']) ? (int)$filters['category_id'] : null;
+        $productId = !empty($filters['product_id']) ? (int)$filters['product_id'] : null;
 
         $query = SalesRecord::with(['product.category'])
             ->where('branch_id', $branchId)
             ->whereBetween('sale_date', [$from, $to]);
 
-        if (!empty($filters['category_id'])) {
-            $query->whereHas('product', function ($pq) use ($filters) {
-                $pq->where('category_id', $filters['category_id']);
+        if ($categoryId) {
+            $query->whereHas('product', function ($pq) use ($categoryId) {
+                $pq->where('category_id', $categoryId);
             });
+        }
+
+        if ($productId) {
+            $query->where('product_id', $productId);
         }
 
         // Tính tổng quan KPI
@@ -53,7 +190,7 @@ class AnalyticsService
         ->orderBy('sale_date', 'asc')
         ->get();
 
-        // Top 5 sản phẩm bán chạy nhất chi nhánh
+        // Top sản phẩm bán chạy nhất chi nhánh
         $topProducts = (clone $query)->select(
             'product_id',
             DB::raw('SUM(quantity) as total_sold'),
@@ -78,7 +215,9 @@ class AnalyticsService
             ];
         });
 
-        return [
+        $extras = $this->buildDashboardExtras($branchId, $from, $to, $categoryId, $productId);
+
+        return array_merge([
             'period' => ['from' => $from, 'to' => $to],
             'kpi' => [
                 'revenue' => $revenue,
@@ -90,7 +229,7 @@ class AnalyticsService
             ],
             'daily_trends' => $dailyTrends,
             'top_products' => $topProducts,
-        ];
+        ], $extras);
     }
 
     /**
@@ -100,8 +239,20 @@ class AnalyticsService
     {
         $from = $filters['from'] ?? date('Y-m-d', strtotime('-30 days'));
         $to = $filters['to'] ?? date('Y-m-d');
+        $branchId = !empty($filters['branch_id']) ? (int)$filters['branch_id'] : null;
+        $categoryId = !empty($filters['category_id']) ? (int)$filters['category_id'] : null;
+        $productId = !empty($filters['product_id']) ? (int)$filters['product_id'] : null;
 
         $query = SalesRecord::whereBetween('sale_date', [$from, $to]);
+        if ($branchId) {
+            $query->where('branch_id', $branchId);
+        }
+        if ($categoryId) {
+            $query->whereHas('product', fn ($pq) => $pq->where('category_id', $categoryId));
+        }
+        if ($productId) {
+            $query->where('product_id', $productId);
+        }
 
         $totals = (clone $query)->select(
             DB::raw('SUM(quantity * unit_price) as total_revenue'),
@@ -115,8 +266,16 @@ class AnalyticsService
         $profit = $revenue - $cost;
         $profitMargin = $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0;
 
-        // Tỷ trọng doanh thu theo từng chi nhánh
-        $branchContributions = (clone $query)->select(
+        // Tỷ trọng doanh thu theo từng chi nhánh (trên tập filter category/product hiện tại)
+        $branchQuery = SalesRecord::whereBetween('sale_date', [$from, $to]);
+        if ($categoryId) {
+            $branchQuery->whereHas('product', fn ($pq) => $pq->where('category_id', $categoryId));
+        }
+        if ($productId) {
+            $branchQuery->where('product_id', $productId);
+        }
+
+        $branchContributions = $branchQuery->select(
             'branch_id',
             DB::raw('SUM(quantity * unit_price) as branch_revenue'),
             DB::raw('SUM(quantity * (unit_price - unit_cost)) as branch_profit'),
@@ -142,13 +301,41 @@ class AnalyticsService
         $dailyTrends = (clone $query)->select(
             'sale_date',
             DB::raw('SUM(quantity * unit_price) as daily_revenue'),
-            DB::raw('SUM(quantity * (unit_price - unit_cost)) as daily_profit')
+            DB::raw('SUM(quantity * (unit_price - unit_cost)) as daily_profit'),
+            DB::raw('SUM(quantity) as daily_quantity')
         )
         ->groupBy('sale_date')
         ->orderBy('sale_date', 'asc')
         ->get();
 
-        return [
+        // Top sản phẩm bán chạy toàn chuỗi
+        $topProducts = (clone $query)->select(
+            'product_id',
+            DB::raw('SUM(quantity) as total_sold'),
+            DB::raw('SUM(quantity * unit_price) as product_revenue'),
+            DB::raw('SUM(quantity * (unit_price - unit_cost)) as product_profit')
+        )
+        ->groupBy('product_id')
+        ->orderByDesc('product_revenue')
+        ->limit(10)
+        ->with('product.category')
+        ->get()
+        ->map(function ($item) {
+            return [
+                'product_id' => $item->product_id,
+                'product_code' => $item->product?->code,
+                'product_name' => $item->product?->name,
+                'category_name' => $item->product?->category?->name,
+                'unit' => $item->product?->unit,
+                'total_sold' => (float)$item->total_sold,
+                'revenue' => (float)$item->product_revenue,
+                'profit' => (float)$item->product_profit,
+            ];
+        });
+
+        $extras = $this->buildDashboardExtras($branchId, $from, $to, $categoryId, $productId);
+
+        return array_merge([
             'period' => ['from' => $from, 'to' => $to],
             'kpi' => [
                 'revenue' => $revenue,
@@ -156,10 +343,12 @@ class AnalyticsService
                 'profit' => $profit,
                 'profit_margin' => $profitMargin,
                 'total_quantity' => (float)($totals->total_quantity ?? 0),
+                'total_transactions' => (int)($totals->total_transactions ?? 0),
             ],
             'branch_contributions' => $branchContributions,
             'daily_trends' => $dailyTrends,
-        ];
+            'top_products' => $topProducts,
+        ], $extras);
     }
 
     /**
@@ -169,11 +358,16 @@ class AnalyticsService
     {
         $from = $filters['from'] ?? date('Y-m-d', strtotime('-30 days'));
         $to = $filters['to'] ?? date('Y-m-d');
-        $categoryId = $filters['category_id'] ?? null;
+        $branchId = !empty($filters['branch_id']) ? (int)$filters['branch_id'] : null;
+        $categoryId = !empty($filters['category_id']) ? (int)$filters['category_id'] : null;
         $search = $filters['search'] ?? null;
 
         $query = SalesRecord::with(['product.category'])
             ->whereBetween('sale_date', [$from, $to]);
+
+        if ($branchId) {
+            $query->where('branch_id', $branchId);
+        }
 
         if ($categoryId) {
             $query->whereHas('product', function ($pq) use ($categoryId) {
@@ -187,6 +381,40 @@ class AnalyticsService
                   ->orWhere('code', 'like', "%{$search}%");
             });
         }
+
+        $totals = (clone $query)->select(
+            DB::raw('SUM(quantity) as total_sold'),
+            DB::raw('SUM(quantity * unit_price) as total_revenue'),
+            DB::raw('SUM(quantity * (unit_price - unit_cost)) as total_profit')
+        )->first();
+
+        $catQuery = SalesRecord::join('products', 'sales_records.product_id', '=', 'products.id')
+            ->join('categories', 'products.category_id', '=', 'categories.id')
+            ->whereBetween('sales_records.sale_date', [$from, $to]);
+        if ($branchId) {
+            $catQuery->where('sales_records.branch_id', $branchId);
+        }
+        if ($categoryId) {
+            $catQuery->where('products.category_id', $categoryId);
+        }
+        $categoriesBreakdown = $catQuery->select(
+            'categories.id as category_id',
+            'categories.name as category_name',
+            DB::raw('SUM(sales_records.quantity) as total_sold'),
+            DB::raw('SUM(sales_records.quantity * sales_records.unit_price) as revenue'),
+            DB::raw('SUM(sales_records.quantity * (sales_records.unit_price - sales_records.unit_cost)) as profit')
+        )
+        ->groupBy('categories.id', 'categories.name')
+        ->orderByDesc('revenue')
+        ->get()
+        ->map(fn ($c) => [
+            'category_id' => (int)$c->category_id,
+            'category_name' => $c->category_name,
+            'total_sold' => (float)$c->total_sold,
+            'revenue' => (float)$c->revenue,
+            'profit' => (float)$c->profit,
+        ])
+        ->values();
 
         $items = $query->select(
             'product_id',
@@ -207,6 +435,7 @@ class AnalyticsService
                 'product_id' => $item->product_id,
                 'product_code' => $p?->code,
                 'product_name' => $p?->name,
+                'category_id' => $p?->category_id,
                 'category_name' => $p?->category?->name,
                 'unit' => $p?->unit,
                 'cost_price' => (float)($p?->cost_price ?? 0),
@@ -223,6 +452,13 @@ class AnalyticsService
             'current_page' => $items->currentPage(),
             'last_page' => $items->lastPage(),
             'total' => $items->total(),
+            'summary' => [
+                'total_revenue' => (float)($totals->total_revenue ?? 0),
+                'total_quantity' => (float)($totals->total_sold ?? 0),
+                'total_profit' => (float)($totals->total_profit ?? 0),
+            ],
+            'categories_breakdown' => $categoriesBreakdown,
+            'meta' => $this->getFilterMeta(),
         ];
     }
 
@@ -231,9 +467,16 @@ class AnalyticsService
      */
     public function getSalesPerformance(?int $branchId = null, array $filters = []): array
     {
-        $days = (int)($filters['days'] ?? 30);
-        $from = date('Y-m-d', strtotime("-{$days} days"));
-        $to = date('Y-m-d');
+        if (!empty($filters['from']) && !empty($filters['to'])) {
+            $from = $filters['from'];
+            $to = $filters['to'];
+            $days = max(1, (int)round((strtotime($to) - strtotime($from)) / 86400) + 1);
+        } else {
+            $days = max(1, (int)($filters['days'] ?? 30));
+            $from = date('Y-m-d', strtotime("-{$days} days"));
+            $to = date('Y-m-d');
+        }
+        $categoryId = !empty($filters['category_id']) ? (int)$filters['category_id'] : null;
 
         $query = SalesRecord::with(['product.category'])
             ->whereBetween('sale_date', [$from, $to]);
@@ -259,11 +502,16 @@ class AnalyticsService
         ->groupBy('product_id')
         ->get();
 
-        $activeProducts = Product::with('category')->where('status', 'ACTIVE')->get();
+        $prodQuery = Product::with('category')->where('status', 'ACTIVE');
+        if ($categoryId) {
+            $prodQuery->where('category_id', $categoryId);
+        }
+        $activeProducts = $prodQuery->get();
         $performanceList = [];
         $fastCount = 0;
         $mediumCount = 0;
         $slowCount = 0;
+        $toTs = strtotime($to);
 
         foreach ($activeProducts as $p) {
             $saleData = $sales->firstWhere('product_id', $p->id);
@@ -273,6 +521,15 @@ class AnalyticsService
 
             // Số ngày tồn kho ước tính (Days of Inventory)
             $daysOfStock = $avgDaily > 0 ? round($currentStock / $avgDaily, 1) : 999;
+
+            // Số ngày kể từ lần bán cuối trong kỳ
+            $daysSinceLastSale = $saleData?->last_sale_date
+                ? max(0, (int)round(($toTs - strtotime($saleData->last_sale_date)) / 86400))
+                : $days;
+
+            // Tỷ lệ tiêu thụ (Sell-through %)
+            $denom = $totalSold + $currentStock;
+            $sellThroughRate = $denom > 0 ? round(($totalSold / $denom) * 100, 1) : 0;
 
             // Phân loại tốc độ bán hàng (Fast / Medium / Slow)
             if ($totalSold >= 50) {
@@ -290,12 +547,15 @@ class AnalyticsService
                 'product_id' => $p->id,
                 'product_code' => $p->code,
                 'product_name' => $p->name,
+                'category_id' => $p->category_id,
                 'category_name' => $p->category?->name,
                 'unit' => $p->unit,
                 'total_sold' => $totalSold,
                 'avg_daily_sales' => $avgDaily,
                 'current_stock' => $currentStock,
                 'days_of_stock' => $daysOfStock,
+                'days_since_last_sale' => $daysSinceLastSale,
+                'sell_through_rate' => $sellThroughRate,
                 'last_sale_date' => $saleData?->last_sale_date,
                 'class_sell' => $classSell,
             ];
@@ -307,6 +567,7 @@ class AnalyticsService
         });
 
         return [
+            'period' => ['from' => $from, 'to' => $to, 'days' => $days],
             'summary' => [
                 'fast_moving' => $fastCount,
                 'medium_moving' => $mediumCount,
@@ -314,6 +575,7 @@ class AnalyticsService
                 'total_products' => count($activeProducts),
             ],
             'products' => $performanceList,
+            'meta' => $this->getFilterMeta(),
         ];
     }
 
@@ -326,7 +588,7 @@ class AnalyticsService
         $to = $filters['to'] ?? date('Y-m-d');
 
         if (empty($branchIds)) {
-            $branchIds = Branch::where('is_active', true)->pluck('id')->toArray();
+            $branchIds = Branch::where('status', 'ACTIVE')->pluck('id')->toArray();
         }
 
         $branches = Branch::whereIn('id', $branchIds)->get();
@@ -445,7 +707,7 @@ class AnalyticsService
         $revenueData = $this->getChainRevenue($last30Days);
 
         // Tổng số sản phẩm và chi nhánh hoạt động
-        $totalBranches = Branch::where('is_active', true)->count();
+        $totalBranches = Branch::where('status', 'ACTIVE')->count();
         $totalProducts = Product::where('status', 'ACTIVE')->count();
 
         return [

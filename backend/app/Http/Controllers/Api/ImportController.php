@@ -67,7 +67,7 @@ class ImportController extends Controller
 
         $result = $this->importService->confirmStorage((int)$branchId, $user->id, $request->all());
 
-        return response()->json($result, $result['success'] ? 200 : 400);
+        return response()->json($result, $result['success'] ? 200 : 422);
     }
 
     /**
@@ -119,7 +119,7 @@ class ImportController extends Controller
 
         $result = $this->importService->confirmSales((int)$branchId, $user->id, $request->all());
 
-        return response()->json($result, $result['success'] ? 200 : 400);
+        return response()->json($result, $result['success'] ? 200 : 422);
     }
 
     /**

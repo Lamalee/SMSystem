@@ -53,6 +53,21 @@ class AuthApiTest extends TestCase
         $response->assertStatus(401)
             ->assertJson([
                 'code' => 'INVALID_CREDENTIALS',
+                'message' => 'Tên đăng nhập hoặc mật khẩu không đúng.',
+            ]);
+    }
+
+    public function test_user_cannot_login_with_short_wrong_password_or_unknown_username(): void
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'username' => 'khongtontai',
+            'password' => '123',
+        ]);
+
+        $response->assertStatus(401)
+            ->assertJson([
+                'code' => 'INVALID_CREDENTIALS',
+                'message' => 'Tên đăng nhập hoặc mật khẩu không đúng.',
             ]);
     }
 

@@ -20,15 +20,13 @@ class Storage extends Model
         'code',
         'import_date',
         'expiry_date',
-        'qty_received',
         'qty_remaining',
     ];
 
     protected $casts = [
         'import_date' => 'date',
         'expiry_date' => 'date',
-        'qty_received' => 'integer',
-        'qty_remaining' => 'integer',
+        'qty_remaining' => 'float',
     ];
 
     public function import(): BelongsTo

@@ -85,13 +85,13 @@ class Batch2And3ApiTest extends TestCase
     }
 
     /**
-     * Test UC-03: Preview & Confirm Storage CSV
+     * Test UC-03: Preview & Confirm Storage CSV (chuẩn 5 cột, tạo mới lô chưa có)
      */
     public function test_can_preview_and_confirm_storage_import(): void
     {
-        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_received,qty_remaining\n"
-                    . "SP_TEST_01,LOT_A01,2026-11-01,2026-12-05,50,45\n"
-                    . "SP_TEST_02,LOT_A02,2026-11-10,2026-11-15,100,20\n";
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    . "SP_TEST_01,LOT_A01,2026-11-01,2026-12-05,45\n"
+                    . "SP_TEST_02,LOT_A02,2026-11-10,2026-11-15,20\n";
 
         $file = UploadedFile::fake()->createWithContent('storage_test.csv', $csvContent);
 
@@ -101,6 +101,7 @@ class Batch2And3ApiTest extends TestCase
 
         $previewRes->assertStatus(200)
             ->assertJsonPath('success', true)
+            ->assertJsonPath('can_confirm', true)
             ->assertJsonPath('summary.valid', 2)
             ->assertJsonPath('summary.invalid', 0);
 
@@ -126,6 +127,30 @@ class Batch2And3ApiTest extends TestCase
             'code' => 'LOT_A01',
             'qty_remaining' => 45,
         ]);
+    }
+
+    /**
+     * Test UC-03 All-or-Nothing: File có 1 dòng lỗi thì can_confirm = false, không lưu bất kỳ dòng nào
+     */
+    public function test_storage_import_blocks_partial_import_when_file_has_errors(): void
+    {
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    . "SP_TEST_01,LOT_OK_01,2026-11-01,2027-01-01,50\n"
+                    . "SP_KHONG_TON_TAI,LOT_BAD_01,2026-11-01,2027-01-01,10\n";
+
+        $file = UploadedFile::fake()->createWithContent('storage_partial_error.csv', $csvContent);
+
+        $previewRes = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', ['file' => $file]);
+
+        $previewRes->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('summary.valid', 1)
+            ->assertJsonPath('summary.invalid', 1);
+
+        $this->assertNull($previewRes->json('temp_path'));
+        $this->assertDatabaseMissing('storages', ['code' => 'LOT_OK_01']);
     }
 
     /**
@@ -191,7 +216,14 @@ class Batch2And3ApiTest extends TestCase
             ->getJson('/api/inventory/branch');
 
         $invRes->assertStatus(200)
-            ->assertJsonStructure(['data', 'total']);
+            ->assertJsonStructure(['data', 'products', 'categories', 'total']);
+
+        // Xem chi tiết lô của 1 sản phẩm (Drawer)
+        $lotsRes = $this->actingAs($this->branchOwner, 'sanctum')
+            ->getJson("/api/inventory/products/{$this->product1->id}/lots");
+
+        $lotsRes->assertStatus(200)
+            ->assertJsonStructure(['product', 'scope', 'summary', 'lots']);
 
         // Xem cảnh báo chi nhánh
         $alertRes = $this->actingAs($this->branchOwner, 'sanctum')

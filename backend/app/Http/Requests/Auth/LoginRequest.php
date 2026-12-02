@@ -15,16 +15,15 @@ class LoginRequest extends FormRequest
     {
         return [
             'username' => ['required', 'string', 'max:50'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'username.required' => 'Tên đăng nhập không được để trống.',
-            'password.required' => 'Mật khẩu không được để trống.',
-            'password.min' => 'Mật khẩu tối thiểu 6 ký tự.',
+            'username.required' => 'Vui lòng nhập tên đăng nhập.',
+            'password.required' => 'Vui lòng nhập mật khẩu.',
         ];
     }
 }
