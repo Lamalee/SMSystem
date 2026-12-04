@@ -2571,29 +2571,59 @@ html.dark .minimal-login-card {
 /* Enhanced KPI Cards with smooth hover elevation */
 .kpi-card {
   position: relative;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
   overflow: hidden;
 }
 
-.kpi-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 4px;
-  height: 100%;
-  background: transparent;
-  transition: background-color 0.2s ease;
-}
-
 .kpi-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(12, 27, 72, 0.1);
-  border-color: #62A7EA;
+  border-color: var(--border-strong);
 }
 
-.kpi-card:hover::before {
-  background: #F2EA1E;
+/* Unified executive KPI strip (clean hairline dividers, no colorful top borders) */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  margin-bottom: 18px;
+  overflow: hidden;
+}
+
+.kpi-strip-item {
+  padding: 16px 20px;
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kpi-strip-item:last-child {
+  border-right: none;
+}
+
+.kpi-strip-item .kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+  letter-spacing: 0.01em;
+}
+
+.kpi-strip-item .kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.kpi-strip-item .kpi-delta {
+  font-size: 12px;
+  margin-top: 2px;
 }
 
 /* Chart container cards polish */

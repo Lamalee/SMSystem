@@ -251,7 +251,7 @@
   }
 
   // =========================================================================
-  // 1. DASHBOARD DÙNG CHUNG (Kết nối API Laravel thật: UC-09 & UC-20)
+  // 1. DASHBOARD DÙNG CHUNG — 4 TAB (Tổng quan | Bán hàng | Tồn kho | Tài chính)
   // =========================================================================
   function renderDashboardPage(ctx, mode) {
     var isChain = mode === 'chain';
@@ -259,6 +259,7 @@
     var defaultFrom = shiftIsoDate(today, -29);
     var defaultTo = today;
     var metaState = { loaded: false, branches: [], categories: [], products: [] };
+    var dashState = { activeTab: 'OVERVIEW', salesGran: 'DAY', cache: null };
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
@@ -282,6 +283,10 @@
         '<div class="form-group"><label class="form-label" for="dash-prod">Sản phẩm</label><select class="form-control" id="dash-prod"><option value="">Tất cả sản phẩm</option></select></div>' +
         '<button type="button" class="btn btn-primary" id="dash-apply-btn">Áp dụng bộ lọc</button>' +
       '</div>' +
+      '<div class="tabs-bar" id="dash-tabs-bar" style="margin-bottom:16px;">' +
+        '<button type="button" class="tab-btn active" data-dash-tab="OVERVIEW">Tổng quan</button>' +
+        '<button type="button" class="tab-btn" data-dash-tab="FINANCE">Tài chính</button>' +
+      '</div>' +
       '<div id="dash-error-slot"></div>' +
       '<div id="dash-body-slot"><div class="skeleton-block">Đang tải dữ liệu tổng quan từ hệ thống...</div></div>';
 
@@ -290,6 +295,14 @@
     var catEl = document.getElementById('dash-cat');
     var prodEl = document.getElementById('dash-prod');
     var branchEl = document.getElementById('dash-branch');
+
+    function destroyDashCharts() {
+      App.destroyChart('dash-daily-chart');
+      App.destroyChart('dash-cat-chart');
+      App.destroyChart('dash-branch-chart');
+      App.destroyChart('dash-sales-trend-chart');
+      App.destroyChart('dash-finance-chart');
+    }
 
     function populateProductDropdown(categoryId) {
       var prevVal = prodEl.value;
@@ -345,16 +358,390 @@
       });
     });
 
+    document.querySelectorAll('#dash-tabs-bar [data-dash-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('#dash-tabs-bar [data-dash-tab]').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        dashState.activeTab = btn.getAttribute('data-dash-tab');
+        renderActiveTab();
+      });
+    });
+
     document.getElementById('dash-apply-btn').addEventListener('click', updateDashboard);
 
-    function formatDeltaHtml(curr, prev) {
+    function formatDeltaHtml(curr, prev, invertColor) {
       if (!prev || prev <= 0) {
         return '<div class="kpi-delta neutral">Chưa có dữ liệu kỳ trước để so sánh</div>';
       }
       var pct = ((curr - prev) / prev) * 100;
-      var cls = pct >= 0 ? 'up' : 'down';
-      var arrow = pct >= 0 ? '▲' : '▼';
+      var isPositive = pct >= 0;
+      var cls = invertColor ? (isPositive ? 'down' : 'up') : (isPositive ? 'up' : 'down');
+      var arrow = isPositive ? '▲' : '▼';
       return '<div class="kpi-delta ' + cls + '">' + arrow + ' ' + App.formatDecimal(Math.abs(pct), 1) + '% so với kỳ trước</div>';
+    }
+
+    function formatMarginDeltaHtml(currMargin, prevMargin) {
+      if (!prevMargin || prevMargin <= 0) {
+        return '<div class="kpi-delta neutral">Chưa có biên kỳ trước để so sánh</div>';
+      }
+      var diff = currMargin - prevMargin;
+      var cls = diff >= 0 ? 'up' : 'down';
+      var arrow = diff >= 0 ? '▲' : '▼';
+      return '<div class="kpi-delta ' + cls + '">' + arrow + ' ' + App.formatDecimal(Math.abs(diff), 1) + ' điểm % so với kỳ trước</div>';
+    }
+
+    function formatShortDate(iso) {
+      var s = String(iso || '').slice(0, 10);
+      return s.length === 10 ? (s.slice(8, 10) + '/' + s.slice(5, 7)) : s;
+    }
+
+    function groupDailyTrends(dailyTrends, gran) {
+      if (gran === 'DAY') {
+        return dailyTrends.map(function (d) {
+          return {
+            key: d.sale_date,
+            label: formatShortDate(d.sale_date),
+            revenue: Number(d.daily_revenue || 0),
+            cost: Number(d.daily_cost || 0),
+            profit: Number(d.daily_profit || 0),
+            quantity: Number(d.daily_quantity || 0)
+          };
+        });
+      }
+      var map = {};
+      dailyTrends.forEach(function (d) {
+        var iso = String(d.sale_date || '').slice(0, 10);
+        var key = iso;
+        var label = iso;
+        if (gran === 'WEEK') {
+          var parts = iso.split('-');
+          var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+          var dayOfWeek = (dt.getDay() + 6) % 7; // Monday = 0
+          dt.setDate(dt.getDate() - dayOfWeek);
+          key = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+          label = 'Tuần ' + formatShortDate(key);
+        } else if (gran === 'MONTH') {
+          key = iso.slice(0, 7);
+          label = iso.slice(5, 7) + '/' + iso.slice(0, 4);
+        }
+        if (!map[key]) map[key] = { key: key, label: label, revenue: 0, cost: 0, profit: 0, quantity: 0 };
+        map[key].revenue += Number(d.daily_revenue || 0);
+        map[key].cost += Number(d.daily_cost || 0);
+        map[key].profit += Number(d.daily_profit || 0);
+        map[key].quantity += Number(d.daily_quantity || 0);
+      });
+      return Object.keys(map).sort().map(function (k) { return map[k]; });
+    }
+
+    function bindProductDrawerRows(branchId) {
+      document.querySelectorAll('.dash-prod-row').forEach(function (tr) {
+        tr.addEventListener('click', function () {
+          openProductStockDrawer(Number(tr.getAttribute('data-pid')), branchId, isChain, updateDashboard);
+        });
+      });
+    }
+
+    function renderActiveTab() {
+      var c = dashState.cache;
+      if (!c) return;
+      var bodySlot = document.getElementById('dash-body-slot');
+      destroyDashCharts();
+
+      var tab = dashState.activeTab;
+      var kpi = c.kpi;
+      var prevKpi = c.prevKpi;
+      var hasSales = c.hasSales;
+      var branchId = c.branchId;
+
+      // -------------------------------------------------------------------
+      // TAB 1: TỔNG QUAN (Gộp KPI, Xu hướng Bán hàng, Tồn kho & Cảnh báo)
+      // -------------------------------------------------------------------
+      if (tab === 'OVERVIEW') {
+        var grouped = groupDailyTrends(c.dailyTrends, dashState.salesGran);
+        var riskValue = c.nearExpiryList.reduce(function (s, x) { return s + Number(x.at_risk_value || 0); }, 0);
+        var branchAlertCardHtml = '';
+        if (isChain) {
+          var branchesList = metaState.branches.length > 0 ? metaState.branches : (c.alertData.branches || []);
+          var branchCards = branchesList.map(function (b) {
+            var bIdVal = Number(b.id || b.branch_id);
+            var bName = b.name || b.branch_name || ('CN #' + bIdVal);
+            var bLow = c.allLowStock.filter(function (x) { return Number(x.branch_id) === bIdVal; }).length;
+            var bExp = c.allNearExpiry.filter(function (x) { return Number(x.branch_id) === bIdVal; }).length;
+            var bTotal = bLow + bExp;
+            return (
+              '<div style="padding:10px 14px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--bg-subtle);display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+                '<div><div class="fw-600">' + App.escapeHtml(bName) + '</div><div class="text-muted" style="font-size:12px;">Tồn thấp: ' + bLow + ' · Cận/hết hạn: ' + bExp + '</div></div>' +
+                '<span class="status-tag ' + (bTotal > 5 ? 'status-danger' : (bTotal > 0 ? 'status-warning' : 'status-success')) + '">' + bTotal + ' cảnh báo</span>' +
+              '</div>'
+            );
+          }).join('');
+
+          branchAlertCardHtml =
+            '<div class="grid-2 mt-16">' +
+              '<div class="card">' +
+                '<div class="card-header"><h3 class="card-title">Doanh thu theo chi nhánh</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+                '<div class="chart-box-sm"><canvas id="dash-branch-chart"></canvas></div>' +
+              '</div>' +
+              '<div class="card">' +
+                '<div class="card-header">' +
+                  '<h3 class="card-title">Cảnh báo toàn chuỗi theo chi nhánh</h3>' +
+                  '<a href="alerts.html" style="font-size:13px;font-weight:600;">Xem tất cả</a>' +
+                '</div>' +
+                '<div style="display:grid;gap:8px;">' + (branchCards || '<div class="text-muted">Chưa có chi nhánh hoạt động.</div>') + '</div>' +
+              '</div>' +
+            '</div>';
+        } else {
+          branchAlertCardHtml =
+            '<div class="card mt-16">' +
+              '<div class="card-header">' +
+                '<div><h3 class="card-title">Tình trạng tồn kho &amp; cảnh báo tại chi nhánh</h3><div class="card-subtitle">Cập nhật trực tiếp ngày ' + App.formatDate(today) + '</div></div>' +
+                '<div style="display:flex;gap:8px;">' +
+                  '<a href="inventory.html" class="btn btn-secondary btn-sm">Theo dõi tồn kho</a>' +
+                  '<a href="alerts.html" class="btn btn-secondary btn-sm">Xem cảnh báo</a>' +
+                '</div>' +
+              '</div>' +
+              '<div class="kv-grid" style="margin-bottom:0;">' +
+                '<div><div class="kv-item-label">Sản phẩm đang quản lý</div><div class="kv-item-value num">' + App.formatNumber(c.managedProductsCount) + ' mặt hàng</div></div>' +
+                '<div><div class="kv-item-label">Sản phẩm tồn thấp</div><div class="kv-item-value num">' + c.lowStockList.length + ' sản phẩm</div></div>' +
+                '<div><div class="kv-item-label">Lô cận hạn &amp; quá hạn</div><div class="kv-item-value num">' + c.nearExpiryList.length + ' lô (' + c.urgentCount + ' khẩn cấp &le; 7 ngày)</div></div>' +
+                '<div><div class="kv-item-label">Giá trị hàng cận / quá hạn</div><div class="kv-item-value num">' + App.formatVND(riskValue) + '</div></div>' +
+              '</div>' +
+            '</div>';
+        }
+
+        bodySlot.innerHTML =
+          '<div class="kpi-strip">' +
+            '<div class="kpi-strip-item"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
+            '<div class="kpi-strip-item"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
+            '<div class="kpi-strip-item"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div>' + formatDeltaHtml(kpi.total_quantity, prevKpi.total_quantity) + '</div>' +
+            '<div class="kpi-strip-item"><div class="kpi-label">Giá trị tồn kho hiện tại</div><div class="kpi-value">' + App.formatVND(c.totalStockValue) + '</div><div class="kpi-delta neutral">' + App.formatNumber(c.totalStock) + ' đơn vị lưu kho</div></div>' +
+            '<div class="kpi-strip-item"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (c.totalAlerts > 0 ? 'text-danger' : '') + '">' + c.totalAlerts + '</div><div class="kpi-delta ' + (c.totalAlerts > 0 ? 'down' : 'up') + '">Tồn thấp: ' + c.lowStockList.length + ' · Cận hạn: ' + c.nearExpiryList.length + '</div></div>' +
+          '</div>' +
+          (hasSales
+            ? '<div class="grid-chart-main">' +
+                '<div class="card">' +
+                  '<div class="card-header">' +
+                    '<div><h3 class="card-title">Xu hướng doanh thu</h3><div class="card-subtitle">' + App.formatDate(c.fromDate) + ' – ' + App.formatDate(c.toDate) + '</div></div>' +
+                    '<div class="segmented" id="dash-sales-gran">' +
+                      '<button type="button" data-gran="DAY"' + (dashState.salesGran === 'DAY' ? ' class="active"' : '') + '>Ngày</button>' +
+                      '<button type="button" data-gran="WEEK"' + (dashState.salesGran === 'WEEK' ? ' class="active"' : '') + '>Tuần</button>' +
+                      '<button type="button" data-gran="MONTH"' + (dashState.salesGran === 'MONTH' ? ' class="active"' : '') + '>Tháng</button>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="chart-box"><canvas id="dash-daily-chart"></canvas></div>' +
+                '</div>' +
+                '<div class="card">' +
+                  '<div class="card-header"><h3 class="card-title">Cơ cấu doanh thu theo nhóm hàng</h3></div>' +
+                  '<div class="chart-box"><canvas id="dash-cat-chart"></canvas></div>' +
+                '</div>' +
+              '</div>'
+            : '<div class="card mb-20">' + App.renderEmptyState('Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn', 'Hãy nhập dữ liệu bán hàng hoặc mở rộng khoảng thời gian lọc để xem biểu đồ doanh thu.') + '</div>') +
+          branchAlertCardHtml +
+          '<div class="grid-2 mt-16">' +
+            '<div class="card">' +
+              '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chạy</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
+              ((!hasSales || c.topFast.length === 0)
+                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
+                : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
+                  c.topFast.map(function (it) {
+                    return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num fw-600">' + App.formatVND(it.revenue) + '</td></tr>';
+                  }).join('') +
+                  '</tbody></table></div>') +
+            '</div>' +
+            '<div class="card">' +
+              '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chậm</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
+              ((!hasSales || c.topSlow.length === 0)
+                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
+                : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
+                  c.topSlow.map(function (it) {
+                    return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
+                  }).join('') +
+                  '</tbody></table></div>') +
+            '</div>' +
+          '</div>' +
+          '<div class="card mt-16">' +
+            '<div class="card-header"><div><h3 class="card-title">Sản phẩm tồn kho lâu / Nguy cơ dư thừa</h3><div class="card-subtitle">Xếp hạng theo số ngày tồn kho ước tính dựa trên tốc độ bán trong kỳ</div></div><a href="inventory.html" class="btn btn-secondary btn-sm">Mở theo dõi tồn kho</a></div>' +
+            (c.overstockProducts.length === 0
+              ? App.renderEmptyState('Chưa có sản phẩm tồn kho trong phạm vi đã chọn')
+              : '<div class="table-responsive"><table class="data-table"><thead><tr><th>Sản phẩm</th><th>Nhóm hàng</th><th class="text-right">SL tồn</th><th class="text-right">Giá trị tồn</th><th class="text-right">Đã bán trong kỳ</th><th class="text-right">Ngày tồn ước tính</th></tr></thead><tbody>' +
+                c.overstockProducts.map(function (it) {
+                  var daysLbl = Number(it.days_of_stock) >= 999 ? 'Chưa phát sinh bán' : (App.formatDecimal(it.days_of_stock, 1) + ' ngày');
+                  return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '">' +
+                    '<td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td>' +
+                    '<td>' + App.escapeHtml(it.category_name || '') + '</td>' +
+                    '<td class="text-right num">' + App.formatNumber(it.current_stock) + '</td>' +
+                    '<td class="text-right num fw-600">' + App.formatVND(it.stock_value) + '</td>' +
+                    '<td class="text-right num">' + App.formatNumber(it.total_sold) + '</td>' +
+                    '<td class="text-right num"><span class="status-tag ' + (Number(it.days_of_stock) >= 45 ? 'status-warning' : 'status-neutral') + '">' + App.escapeHtml(daysLbl) + '</span></td>' +
+                  '</tr>';
+                }).join('') +
+                '</tbody></table></div>') +
+          '</div>';
+
+        document.querySelectorAll('#dash-sales-gran button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            dashState.salesGran = btn.getAttribute('data-gran');
+            renderActiveTab();
+          });
+        });
+        bindProductDrawerRows(branchId);
+
+        if (hasSales) {
+          App.renderChart('dash-daily-chart', function (colors) {
+            return {
+              type: dashState.salesGran === 'DAY' ? 'line' : 'bar',
+              data: {
+                labels: grouped.map(function (g) { return g.label; }),
+                datasets: [{
+                  label: 'Doanh thu (₫)',
+                  data: grouped.map(function (g) { return g.revenue; }),
+                  borderColor: colors.isDark ? '#62A7EA' : '#0C1B48',
+                  backgroundColor: dashState.salesGran === 'DAY'
+                    ? (colors.isDark ? 'rgba(98, 167, 234, 0.2)' : 'rgba(98, 167, 234, 0.22)')
+                    : colors.palette[0],
+                  pointBackgroundColor: '#F2EA1E',
+                  pointBorderColor: '#0C1B48',
+                  borderWidth: 2.2,
+                  fill: dashState.salesGran === 'DAY',
+                  tension: 0.25,
+                  borderRadius: 4,
+                  maxBarThickness: 42,
+                  pointRadius: grouped.length > 35 ? 1 : 2.5
+                }]
+              },
+              options: {
+                plugins: {
+                  legend: { labels: { color: colors.text } },
+                  tooltip: { callbacks: { label: function (context) { return 'Doanh thu: ' + App.formatVND(context.parsed.y); } } }
+                },
+                scales: {
+                  x: { ticks: { color: colors.text, maxTicksLimit: 10 }, grid: { color: colors.grid } },
+                  y: { ticks: { color: colors.text, callback: function (v) { return App.formatNumber(v / 1000000) + ' tr'; } }, grid: { color: colors.grid } }
+                }
+              }
+            };
+          });
+
+          App.renderChart('dash-cat-chart', function (colors) {
+            return {
+              type: 'doughnut',
+              data: {
+                labels: c.catBreakdown.map(function (cat) { return cat.category_name; }),
+                datasets: [{
+                  data: c.catBreakdown.map(function (cat) { return Number(cat.revenue || 0); }),
+                  backgroundColor: colors.palette,
+                  borderWidth: 1.5,
+                  borderColor: colors.isDark ? '#0C1B48' : '#ffffff'
+                }]
+              },
+              options: {
+                plugins: {
+                  legend: { position: 'bottom', labels: { color: colors.text, boxWidth: 12, padding: 12 } },
+                  tooltip: { callbacks: { label: function (context) { return context.label + ': ' + App.formatVND(context.parsed); } } }
+                }
+              }
+            };
+          });
+        }
+
+        if (isChain) {
+          var allBranches = metaState.branches.length > 0 ? metaState.branches : [];
+          var contribMap = {};
+          c.branchContribs.forEach(function (bc) { contribMap[bc.branch_id] = Number(bc.revenue || 0); });
+          var chartBranches = allBranches.length > 0
+            ? allBranches.map(function (b) { return { name: b.name, revenue: contribMap[b.id] || 0 }; })
+            : c.branchContribs.map(function (bc) { return { name: bc.branch_name || ('CN #' + bc.branch_id), revenue: Number(bc.revenue || 0) }; });
+
+          App.renderChart('dash-branch-chart', function (colors) {
+            return {
+              type: 'bar',
+              data: {
+                labels: chartBranches.map(function (b) { return String(b.name).replace('Chi nhánh ', 'CN '); }),
+                datasets: [{
+                  label: 'Doanh thu (₫)',
+                  data: chartBranches.map(function (b) { return b.revenue; }),
+                  backgroundColor: colors.palette[0],
+                  borderRadius: 5,
+                  maxBarThickness: 44
+                }]
+              },
+              options: {
+                plugins: {
+                  legend: { display: false },
+                  tooltip: { callbacks: { label: function (context) { return 'Doanh thu: ' + App.formatVND(context.parsed.y); } } }
+                },
+                scales: {
+                  x: { ticks: { color: colors.text }, grid: { display: false } },
+                  y: { ticks: { color: colors.text, callback: function (v) { return App.formatNumber(v / 1000000) + ' tr'; } }, grid: { color: colors.grid } }
+                }
+              }
+            };
+          });
+        }
+        return;
+      }
+
+      // -------------------------------------------------------------------
+      // TAB 2: TÀI CHÍNH (Financial Analytics — Doanh thu, Giá vốn, Lợi nhuận gộp)
+      // -------------------------------------------------------------------
+      var totalProfitCat = c.catBreakdown.reduce(function (s, x) { return s + Number(x.profit || 0); }, 0);
+      bodySlot.innerHTML =
+        '<div class="kpi-strip">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Giá vốn hàng bán (COGS)</div><div class="kpi-value">' + App.formatVND(kpi.cost) + '</div>' + formatDeltaHtml(kpi.cost, prevKpi.cost, true) + '</div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Biên lợi nhuận gộp</div><div class="kpi-value">' + App.formatDecimal(kpi.profit_margin || 0, 1) + '%</div>' + formatMarginDeltaHtml(Number(kpi.profit_margin || 0), Number(prevKpi.profit_margin || 0)) + '</div>' +
+        '</div>' +
+        '<div class="card mb-20">' +
+          '<div class="card-header"><h3 class="card-title">Doanh thu, Giá vốn và Lợi nhuận gộp theo ngày</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+          (hasSales
+            ? '<div class="chart-box"><canvas id="dash-finance-chart"></canvas></div>'
+            : App.renderEmptyState('Chưa có dữ liệu tài chính trong kỳ', 'Hãy nhập dữ liệu bán hàng hoặc mở rộng khoảng thời gian để xem phân tích doanh thu và giá vốn.')) +
+        '</div>' +
+        '<div class="card">' +
+          '<div class="card-header"><h3 class="card-title">Hiệu quả biên lợi nhuận theo nhóm hàng</h3><span class="card-subtitle">Xếp hạng theo doanh thu trong kỳ</span></div>' +
+          ((!hasSales || c.catBreakdown.length === 0)
+            ? App.renderEmptyState('Chưa có dữ liệu nhóm hàng')
+            : '<div class="table-responsive"><table class="data-table"><thead><tr><th>Nhóm hàng</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn (COGS)</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên LN gộp</th><th class="text-right">Tỷ trọng LN</th></tr></thead><tbody>' +
+              c.catBreakdown.map(function (cat) {
+                var profShare = totalProfitCat > 0 ? (Number(cat.profit || 0) / totalProfitCat) * 100 : 0;
+                return '<tr>' +
+                  '<td class="fw-600">' + App.escapeHtml(cat.category_name) + '</td>' +
+                  '<td class="text-right num">' + App.formatVND(cat.revenue) + '</td>' +
+                  '<td class="text-right num">' + App.formatVND(cat.cost || (Number(cat.revenue || 0) - Number(cat.profit || 0))) + '</td>' +
+                  '<td class="text-right num fw-600 text-success">' + App.formatVND(cat.profit) + '</td>' +
+                  '<td class="text-right num">' + App.formatDecimal(cat.profit_margin || 0, 1) + '%</td>' +
+                  '<td class="text-right num">' + App.formatDecimal(profShare, 1) + '%</td>' +
+                '</tr>';
+              }).join('') +
+              '</tbody></table></div>') +
+        '</div>';
+
+      if (hasSales) {
+        App.renderChart('dash-finance-chart', function (colors) {
+          return {
+            type: 'bar',
+            data: {
+              labels: c.dailyTrends.map(function (d) { return formatShortDate(d.sale_date); }),
+              datasets: [
+                { label: 'Doanh thu (₫)', data: c.dailyTrends.map(function (d) { return Number(d.daily_revenue || 0); }), backgroundColor: colors.isDark ? '#62A7EA' : '#0C1B48', borderRadius: 4 },
+                { label: 'Giá vốn (₫)', data: c.dailyTrends.map(function (d) { return Number(d.daily_cost || 0); }), backgroundColor: 'rgba(148, 163, 184, 0.7)', borderRadius: 4 },
+                { label: 'Lợi nhuận gộp (₫)', data: c.dailyTrends.map(function (d) { return Number(d.daily_profit || 0); }), backgroundColor: colors.palette[2], borderRadius: 4 }
+              ]
+            },
+            options: {
+              plugins: {
+                legend: { labels: { color: colors.text } },
+                tooltip: { callbacks: { label: function (context) { return context.dataset.label + ': ' + App.formatVND(context.parsed.y); } } }
+              },
+              scales: {
+                x: { ticks: { color: colors.text, maxTicksLimit: 12 }, grid: { color: colors.grid } },
+                y: { ticks: { color: colors.text, callback: function (v) { return App.formatNumber(v / 1000000) + ' tr'; } }, grid: { color: colors.grid } }
+              }
+            }
+          };
+        });
+      }
     }
 
     async function updateDashboard() {
@@ -382,9 +769,7 @@
         if (productId) params.set('product_id', String(productId));
 
         var revEndpoint = isChain ? ('/analytics/chain/revenue?' + params.toString()) : ('/analytics/branch/revenue?' + params.toString());
-        var alertEndpoint = isChain
-          ? ('/inventory/chain/alerts' + (branchId ? ('?branch_id=' + branchId) : ''))
-          : '/inventory/branch/alerts';
+        var alertEndpoint = isChain ? '/inventory/chain/alerts' : '/inventory/branch/alerts';
 
         var results = await Promise.all([
           apiJson(revEndpoint),
@@ -395,238 +780,56 @@
 
         syncFilterMeta(revData.meta);
 
-        var kpi = revData.kpi || { revenue: 0, profit: 0, total_quantity: 0 };
-        var prevKpi = revData.prev_kpi || { revenue: 0, profit: 0, total_quantity: 0 };
-        var totalStock = Number(revData.total_stock || 0);
+        var allLowStock = alertData.low_stock_products || alertData.low_stock || [];
+        var allNearExpiry = (alertData.expired_batches || []).concat(alertData.expiring_batches || []);
+        if (allNearExpiry.length === 0 && alertData.near_expiry) {
+          allNearExpiry = alertData.near_expiry;
+        }
+
+        // Nếu Quản lý chuỗi đang lọc 1 chi nhánh cụ thể, lọc danh sách cảnh báo theo đúng chi nhánh đó
+        var scopedLow = (isChain && branchId)
+          ? allLowStock.filter(function (x) { return Number(x.branch_id) === Number(branchId); })
+          : allLowStock;
+        var scopedExp = (isChain && branchId)
+          ? allNearExpiry.filter(function (x) { return Number(x.branch_id) === Number(branchId); })
+          : allNearExpiry;
+
+        var urgentCount = scopedExp.filter(function (x) {
+          var d = x.days_until_expiry !== undefined ? Number(x.days_until_expiry) : Number(x.days_left);
+          return d <= 7;
+        }).length;
+
+        var kpi = revData.kpi || { revenue: 0, cost: 0, profit: 0, profit_margin: 0, total_quantity: 0 };
         var dailyTrends = revData.daily_trends || [];
-        var catBreakdown = revData.category_breakdown || [];
-        var topFast = (revData.top_products || []).slice(0, 5);
-        var topSlow = (revData.slow_products || []).slice(0, 5);
-        var branchContribs = revData.branch_contributions || [];
 
-        var lowStockList = alertData.low_stock || [];
-        var nearExpiryList = alertData.near_expiry || [];
-        var totalAlerts = lowStockList.length + nearExpiryList.length;
+        dashState.cache = {
+          fromDate: fromDate,
+          toDate: toDate,
+          branchId: branchId,
+          kpi: kpi,
+          prevKpi: revData.prev_kpi || { revenue: 0, cost: 0, profit: 0, profit_margin: 0, total_quantity: 0 },
+          totalStock: Number(revData.total_stock || 0),
+          totalStockValue: Number(revData.total_stock_value || 0),
+          managedProductsCount: Number(revData.managed_products_count || 0),
+          dailyTrends: dailyTrends,
+          catBreakdown: revData.category_breakdown || [],
+          topFast: (revData.top_products || []).slice(0, 5),
+          topSlow: (revData.slow_products || []).slice(0, 5),
+          overstockProducts: revData.overstock_products || [],
+          branchContribs: revData.branch_contributions || [],
+          alertData: alertData,
+          allLowStock: allLowStock,
+          allNearExpiry: allNearExpiry,
+          lowStockList: scopedLow,
+          nearExpiryList: scopedExp,
+          totalAlerts: scopedLow.length + scopedExp.length,
+          urgentCount: urgentCount,
+          hasSales: dailyTrends.length > 0 || Number(kpi.total_quantity || 0) > 0
+        };
 
-        var branchAlertCardHtml = '';
-        if (isChain) {
-          var branchesList = metaState.branches.length > 0 ? metaState.branches : (alertData.branches || []);
-          var branchCards = branchesList.map(function (b) {
-            var bLow = lowStockList.filter(function (x) { return Number(x.branch_id) === Number(b.id); }).length;
-            var bExp = nearExpiryList.filter(function (x) { return Number(x.branch_id) === Number(b.id); }).length;
-            var bTotal = bLow + bExp;
-            return (
-              '<div style="padding:10px 14px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--bg-subtle);display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
-                '<div><div class="fw-600">' + App.escapeHtml(b.name) + '</div><div class="text-muted" style="font-size:12px;">Tồn thấp: ' + bLow + ' · Sắp hết hạn: ' + bExp + '</div></div>' +
-                '<span class="status-tag ' + (bTotal > 5 ? 'status-danger' : (bTotal > 0 ? 'status-warning' : 'status-success')) + '">' + bTotal + ' cảnh báo</span>' +
-              '</div>'
-            );
-          }).join('');
-
-          branchAlertCardHtml =
-            '<div class="grid-2 mt-16">' +
-              '<div class="card">' +
-                '<div class="card-header"><h3 class="card-title">Doanh thu theo chi nhánh</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-                '<div class="chart-box-sm"><canvas id="dash-branch-chart"></canvas></div>' +
-              '</div>' +
-              '<div class="card">' +
-                '<div class="card-header">' +
-                  '<h3 class="card-title">Cảnh báo toàn chuỗi theo chi nhánh</h3>' +
-                  '<a href="alerts.html" style="font-size:13px;font-weight:600;">Xem tất cả</a>' +
-                '</div>' +
-                '<div style="display:grid;gap:8px;">' + (branchCards || '<div class="text-muted">Chưa có chi nhánh hoạt động.</div>') + '</div>' +
-              '</div>' +
-            '</div>';
-        } else {
-          var urgentCount = nearExpiryList.filter(function (x) { return Number(x.days_left) <= 7; }).length;
-          branchAlertCardHtml =
-            '<div class="card mt-16">' +
-              '<div class="card-header">' +
-                '<div><h3 class="card-title">Tóm tắt cảnh báo tồn kho tại chi nhánh</h3><div class="card-subtitle">Cập nhật trực tiếp ngày ' + App.formatDate(today) + '</div></div>' +
-                '<a href="alerts.html" class="btn btn-secondary btn-sm">Mở trang cảnh báo</a>' +
-              '</div>' +
-              '<div class="kv-grid" style="margin-bottom:0;">' +
-                '<div><div class="kv-item-label">Sản phẩm tồn thấp</div><div class="kv-item-value num">' + lowStockList.length + ' sản phẩm</div></div>' +
-                '<div><div class="kv-item-label">Lô sắp hết hạn</div><div class="kv-item-value num">' + nearExpiryList.length + ' lô (' + urgentCount + ' khẩn cấp &le; 7 ngày)</div></div>' +
-              '</div>' +
-            '</div>';
-        }
-
-        var hasSales = dailyTrends.length > 0 || Number(kpi.total_quantity || 0) > 0;
-
-        bodySlot.innerHTML =
-          '<div class="kpi-grid">' +
-            '<div class="kpi-card" style="border-top:3px solid #0C1B48;"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value text-accent">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
-            '<div class="kpi-card" style="border-top:3px solid #62A7EA;"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div>' + formatDeltaHtml(kpi.total_quantity, prevKpi.total_quantity) + '</div>' +
-            '<div class="kpi-card" style="border-top:3px solid var(--success);"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value text-success">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
-            '<div class="kpi-card" style="border-top:3px solid #F2EA1E;"><div class="kpi-label">Tổng tồn kho hiện tại</div><div class="kpi-value">' + App.formatNumber(totalStock) + '</div><div class="kpi-delta neutral">Đơn vị lưu kho theo lô</div></div>' +
-            '<div class="kpi-card" style="border-top:3px solid ' + (totalAlerts > 0 ? 'var(--danger)' : '#62A7EA') + ';"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (totalAlerts > 0 ? 'text-danger' : '') + '">' + totalAlerts + '</div><div class="kpi-delta ' + (totalAlerts > 0 ? 'down' : 'up') + '">Tồn thấp: ' + lowStockList.length + ' · Cận hạn: ' + nearExpiryList.length + '</div></div>' +
-          '</div>' +
-          (hasSales
-            ? '<div class="grid-chart-main">' +
-                '<div class="card">' +
-                  '<div class="card-header"><h3 class="card-title">Doanh thu theo ngày</h3><span class="card-subtitle">' + App.formatDate(fromDate) + ' – ' + App.formatDate(toDate) + '</span></div>' +
-                  '<div class="chart-box"><canvas id="dash-daily-chart"></canvas></div>' +
-                '</div>' +
-                '<div class="card">' +
-                  '<div class="card-header"><h3 class="card-title">Cơ cấu doanh thu theo nhóm hàng</h3></div>' +
-                  '<div class="chart-box"><canvas id="dash-cat-chart"></canvas></div>' +
-                '</div>' +
-              '</div>'
-            : '<div class="card mb-20">' + App.renderEmptyState('Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn', 'Hãy nhập dữ liệu bán hàng (SALES) hoặc mở rộng khoảng thời gian lọc để xem biểu đồ doanh thu.') + '</div>') +
-          branchAlertCardHtml +
-          '<div class="grid-2 mt-16">' +
-            '<div class="card">' +
-              '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chạy</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
-              ((!hasSales || topFast.length === 0)
-                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
-                : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
-                  topFast.map(function (it) {
-                    return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
-                  }).join('') +
-                  '</tbody></table></div>') +
-            '</div>' +
-            '<div class="card">' +
-              '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chậm</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
-              ((!hasSales || topSlow.length === 0)
-                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
-                : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
-                  topSlow.map(function (it) {
-                    return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
-                  }).join('') +
-                  '</tbody></table></div>') +
-            '</div>' +
-          '</div>';
-
-        document.querySelectorAll('.dash-prod-row').forEach(function (tr) {
-          tr.addEventListener('click', function () {
-            openProductStockDrawer(Number(tr.getAttribute('data-pid')), branchId, isChain, updateDashboard);
-          });
-        });
-
-        if (hasSales) {
-          App.renderChart('dash-daily-chart', function (colors) {
-            return {
-              type: 'line',
-              data: {
-                labels: dailyTrends.map(function (d) {
-                  var iso = String(d.sale_date || '').slice(0, 10);
-                  return iso.length === 10 ? (iso.slice(8, 10) + '/' + iso.slice(5, 7)) : iso;
-                }),
-                datasets: [{
-                  label: 'Doanh thu (₫)',
-                  data: dailyTrends.map(function (d) { return Number(d.daily_revenue || 0); }),
-                  borderColor: colors.isDark ? '#62A7EA' : '#0C1B48',
-                  backgroundColor: colors.isDark ? 'rgba(98, 167, 234, 0.2)' : 'rgba(98, 167, 234, 0.22)',
-                  pointBackgroundColor: '#F2EA1E',
-                  pointBorderColor: '#0C1B48',
-                  borderWidth: 2.2,
-                  fill: true,
-                  tension: 0.25,
-                  pointRadius: dailyTrends.length > 35 ? 1 : 2.5
-                }]
-              },
-              options: {
-                plugins: {
-                  legend: { labels: { color: colors.text } },
-                  tooltip: {
-                    callbacks: {
-                      label: function (context) {
-                        return 'Doanh thu: ' + App.formatVND(context.parsed.y);
-                      }
-                    }
-                  }
-                },
-                scales: {
-                  x: { ticks: { color: colors.text, maxTicksLimit: 10 }, grid: { color: colors.grid } },
-                  y: {
-                    ticks: {
-                      color: colors.text,
-                      callback: function (v) { return App.formatNumber(v / 1000000) + ' tr'; }
-                    },
-                    grid: { color: colors.grid }
-                  }
-                }
-              }
-            };
-          });
-
-          App.renderChart('dash-cat-chart', function (colors) {
-            return {
-              type: 'doughnut',
-              data: {
-                labels: catBreakdown.map(function (c) { return c.category_name; }),
-                datasets: [{
-                  data: catBreakdown.map(function (c) { return Number(c.revenue || 0); }),
-                  backgroundColor: colors.palette,
-                  borderWidth: 1.5,
-                  borderColor: colors.isDark ? '#0C1B48' : '#ffffff'
-                }]
-              },
-              options: {
-                plugins: {
-                  legend: { position: 'bottom', labels: { color: colors.text, boxWidth: 12, padding: 12 } },
-                  tooltip: {
-                    callbacks: {
-                      label: function (context) {
-                        return context.label + ': ' + App.formatVND(context.parsed);
-                      }
-                    }
-                  }
-                }
-              }
-            };
-          });
-        } else {
-          App.destroyChart('dash-daily-chart');
-          App.destroyChart('dash-cat-chart');
-        }
-
-        if (isChain) {
-          var allBranches = metaState.branches.length > 0 ? metaState.branches : [];
-          var contribMap = {};
-          branchContribs.forEach(function (bc) { contribMap[bc.branch_id] = Number(bc.revenue || 0); });
-          var chartBranches = allBranches.length > 0
-            ? allBranches.map(function (b) { return { name: b.name, revenue: contribMap[b.id] || 0 }; })
-            : branchContribs.map(function (bc) { return { name: bc.branch_name || ('CN #' + bc.branch_id), revenue: Number(bc.revenue || 0) }; });
-
-          App.renderChart('dash-branch-chart', function (colors) {
-            return {
-              type: 'bar',
-              data: {
-                labels: chartBranches.map(function (b) { return String(b.name).replace('Chi nhánh ', 'CN '); }),
-                datasets: [{
-                  label: 'Doanh thu (₫)',
-                  data: chartBranches.map(function (b) { return b.revenue; }),
-                  backgroundColor: colors.palette[0],
-                  borderRadius: 5,
-                  maxBarThickness: 44
-                }]
-              },
-              options: {
-                plugins: {
-                  legend: { display: false },
-                  tooltip: {
-                    callbacks: {
-                      label: function (context) { return 'Doanh thu: ' + App.formatVND(context.parsed.y); }
-                    }
-                  }
-                },
-                scales: {
-                  x: { ticks: { color: colors.text }, grid: { display: false } },
-                  y: {
-                    ticks: { color: colors.text, callback: function (v) { return App.formatNumber(v / 1000000) + ' tr'; } },
-                    grid: { color: colors.grid }
-                  }
-                }
-              }
-            };
-          });
-        }
+        renderActiveTab();
       } catch (err) {
-        App.destroyChart('dash-daily-chart');
-        App.destroyChart('dash-cat-chart');
-        App.destroyChart('dash-branch-chart');
+        destroyDashCharts();
         errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải dữ liệu tổng quan từ máy chủ.');
         bodySlot.innerHTML = '';
       }
@@ -768,10 +971,12 @@
         : ((ctx.user.branch && ctx.user.branch.name) ? ctx.user.branch.name : App.getBranchName(ctx.user.branch_id));
 
       document.getElementById('alerts-kpi-grid').innerHTML =
-        '<div class="kpi-card" style="border-top:3px solid #0C1B48;"><div class="kpi-label">Tổng cảnh báo phạm vi</div><div class="kpi-value">' + totalCount + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeName) + '</div></div>' +
-        '<div class="kpi-card" style="border-top:3px solid #62A7EA;"><div class="kpi-label">Sản phẩm tồn kho thấp</div><div class="kpi-value">' + scopedLow.length + '</div><div class="kpi-delta neutral">Dưới ngưỡng tối thiểu</div></div>' +
-        '<div class="kpi-card" style="border-top:3px solid #F2EA1E;"><div class="kpi-label">Lô cận hạn &amp; hết hạn</div><div class="kpi-value">' + scopedExp.length + '</div><div class="kpi-delta neutral">Giá trị rủi ro: ' + App.formatVND(riskVal) + '</div></div>' +
-        '<div class="kpi-card" style="border-top:3px solid var(--danger);"><div class="kpi-label">Khẩn cấp / Quá hạn (&le; 7d)</div><div class="kpi-value text-danger">' + urgentExpiryCount + '</div><div class="kpi-delta ' + (urgentExpiryCount > 0 ? 'down' : 'up') + '">Ưu tiên xử lý ngay</div></div>';
+        '<div class="kpi-strip" style="margin-bottom:0;grid-column:1/-1;">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Tổng cảnh báo phạm vi</div><div class="kpi-value">' + totalCount + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeName) + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm tồn kho thấp</div><div class="kpi-value">' + scopedLow.length + '</div><div class="kpi-delta neutral">Dưới ngưỡng tối thiểu</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Lô cận hạn &amp; hết hạn</div><div class="kpi-value">' + scopedExp.length + '</div><div class="kpi-delta neutral">Giá trị rủi ro: ' + App.formatVND(riskVal) + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Khẩn cấp / Quá hạn (&le; 7d)</div><div class="kpi-value ' + (urgentExpiryCount > 0 ? 'text-danger' : '') + '">' + urgentExpiryCount + '</div><div class="kpi-delta ' + (urgentExpiryCount > 0 ? 'down' : 'up') + '">Ưu tiên xử lý ngay</div></div>' +
+        '</div>';
 
       var lowList = scopedLow.filter(function (item) {
         if (sev === 'CRITICAL' && item.current_stock > item.min_stock * 0.5) return false;
@@ -851,7 +1056,7 @@
                 '<td class="text-right num fw-600">' + App.escapeHtml(daysText) + '</td>' +
                 '<td><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(tagText) + '</span></td>' +
                 '<td class="text-right" style="white-space:nowrap;">' +
-                  '<button type="button" class="btn btn-primary btn-sm alert-resolve-btn" data-idx="' + idx + '" title="Đánh dấu đã xử lý và xóa lô này khỏi kho" style="margin-right:6px;">✓ Đã xử lý</button>' +
+                  '<button type="button" class="btn btn-primary btn-sm alert-resolve-btn" data-idx="' + idx + '" title="Đánh dấu đã xử lý và xóa lô này khỏi kho" style="margin-right:6px;">Đã xử lý</button>' +
                   '<button type="button" class="btn btn-secondary btn-sm">Xem</button>' +
                 '</td>' +
               '</tr>';
@@ -895,7 +1100,7 @@
             App.showConfirm({
               title: 'Xác nhận đã xử lý lô hàng',
               message: 'Đánh dấu đã xử lý và xóa lô ' + lot.batch_code + ' (' + lot.product_name + ', tồn ' + App.formatNumber(lot.qty_remaining) + ') khỏi kho?',
-              confirmText: '✓ Đã xử lý & Xóa lô',
+              confirmText: 'Đã xử lý & Xóa lô',
               cancelText: 'Hủy',
               danger: true,
               onConfirm: async function () {

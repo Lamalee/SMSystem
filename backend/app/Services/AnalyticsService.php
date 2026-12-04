@@ -46,19 +46,34 @@ class AnalyticsService
         )->first();
         $prevRev = (float)($prevTotals->total_revenue ?? 0);
         $prevCost = (float)($prevTotals->total_cost ?? 0);
+        $prevProfit = $prevRev - $prevCost;
+        $prevMargin = $prevRev > 0 ? round(($prevProfit / $prevRev) * 100, 2) : 0;
 
-        // Total current stock matching filters
-        $stockQuery = Storage::where('qty_remaining', '>', 0);
+        // Total current stock & stock value matching filters
+        $stockAggQuery = Storage::join('products', 'storages.product_id', '=', 'products.id')
+            ->where('storages.qty_remaining', '>', 0);
         if ($branchId) {
-            $stockQuery->where('branch_id', $branchId);
+            $stockAggQuery->where('storages.branch_id', $branchId);
         }
         if ($productId) {
-            $stockQuery->where('product_id', $productId);
+            $stockAggQuery->where('storages.product_id', $productId);
         }
         if ($categoryId) {
-            $stockQuery->whereHas('product', fn ($pq) => $pq->where('category_id', $categoryId));
+            $stockAggQuery->where('products.category_id', $categoryId);
         }
-        $totalStock = (float)$stockQuery->sum('qty_remaining');
+        $stockTotals = (clone $stockAggQuery)->select(
+            DB::raw('SUM(storages.qty_remaining) as total_qty'),
+            DB::raw('SUM(storages.qty_remaining * products.cost_price) as total_value')
+        )->first();
+        $totalStock = (float)($stockTotals->total_qty ?? 0);
+        $totalStockValue = (float)($stockTotals->total_value ?? 0);
+
+        $stockByProduct = (clone $stockAggQuery)->select(
+            'storages.product_id',
+            DB::raw('SUM(storages.qty_remaining) as stock_qty'),
+            DB::raw('SUM(storages.qty_remaining * products.cost_price) as stock_value'),
+            DB::raw('MIN(storages.import_date) as oldest_import_date')
+        )->groupBy('storages.product_id')->get()->keyBy('product_id');
 
         // Category breakdown in current period
         $catSalesQuery = SalesRecord::join('products', 'sales_records.product_id', '=', 'products.id')
@@ -79,21 +94,28 @@ class AnalyticsService
             'categories.name as category_name',
             DB::raw('SUM(sales_records.quantity) as total_sold'),
             DB::raw('SUM(sales_records.quantity * sales_records.unit_price) as revenue'),
+            DB::raw('SUM(sales_records.quantity * sales_records.unit_cost) as cost'),
             DB::raw('SUM(sales_records.quantity * (sales_records.unit_price - sales_records.unit_cost)) as profit')
         )
         ->groupBy('categories.id', 'categories.name')
         ->orderByDesc('revenue')
         ->get()
-        ->map(fn ($row) => [
-            'category_id' => (int)$row->category_id,
-            'category_name' => $row->category_name,
-            'total_sold' => (float)$row->total_sold,
-            'revenue' => (float)$row->revenue,
-            'profit' => (float)$row->profit,
-        ])
+        ->map(function ($row) {
+            $rev = (float)$row->revenue;
+            $prof = (float)$row->profit;
+            return [
+                'category_id' => (int)$row->category_id,
+                'category_name' => $row->category_name,
+                'total_sold' => (float)$row->total_sold,
+                'revenue' => $rev,
+                'cost' => (float)$row->cost,
+                'profit' => $prof,
+                'profit_margin' => $rev > 0 ? round(($prof / $rev) * 100, 2) : 0,
+            ];
+        })
         ->values();
 
-        // Top slow products (including 0-sale active products in scope)
+        // Top slow products & overstock / aged inventory products
         $prodQuery = Product::with('category')->where('status', 'ACTIVE');
         if ($categoryId) {
             $prodQuery->where('category_id', $categoryId);
@@ -128,16 +150,46 @@ class AnalyticsService
             ];
         })->sortBy('total_sold')->take(5)->values();
 
+        $overstockProducts = $activeProducts->map(function ($p) use ($soldByProduct, $stockByProduct, $spanDays) {
+            $st = $stockByProduct->get($p->id);
+            $stockQty = (float)($st->stock_qty ?? 0);
+            if ($stockQty <= 0) {
+                return null;
+            }
+            $s = $soldByProduct->get($p->id);
+            $soldQty = (float)($s->total_sold ?? 0);
+            $avgDaily = $soldQty / max($spanDays, 1);
+            $daysOfStock = $avgDaily > 0 ? round($stockQty / $avgDaily, 1) : 999;
+            return [
+                'product_id' => $p->id,
+                'product_code' => $p->code,
+                'product_name' => $p->name,
+                'category_name' => $p->category?->name,
+                'unit' => $p->unit,
+                'current_stock' => $stockQty,
+                'stock_value' => (float)($st->stock_value ?? 0),
+                'total_sold' => $soldQty,
+                'days_of_stock' => $daysOfStock,
+                'oldest_import_date' => $st->oldest_import_date ? substr((string)$st->oldest_import_date, 0, 10) : null,
+            ];
+        })->filter()->sortByDesc(function ($item) {
+            return [$item['days_of_stock'], $item['stock_value']];
+        })->take(5)->values();
+
         return [
             'prev_kpi' => [
                 'revenue' => $prevRev,
                 'cost' => $prevCost,
-                'profit' => $prevRev - $prevCost,
+                'profit' => $prevProfit,
+                'profit_margin' => $prevMargin,
                 'total_quantity' => (float)($prevTotals->total_quantity ?? 0),
             ],
             'total_stock' => $totalStock,
+            'total_stock_value' => $totalStockValue,
+            'managed_products_count' => $activeProducts->count(),
             'category_breakdown' => $categoryBreakdown,
             'slow_products' => $slowProducts,
+            'overstock_products' => $overstockProducts,
             'meta' => $this->getFilterMeta(),
         ];
     }
@@ -183,6 +235,7 @@ class AnalyticsService
         $dailyTrends = (clone $query)->select(
             'sale_date',
             DB::raw('SUM(quantity * unit_price) as daily_revenue'),
+            DB::raw('SUM(quantity * unit_cost) as daily_cost'),
             DB::raw('SUM(quantity * (unit_price - unit_cost)) as daily_profit'),
             DB::raw('SUM(quantity) as daily_quantity')
         )
@@ -192,6 +245,7 @@ class AnalyticsService
         ->map(fn ($row) => [
             'sale_date' => is_object($row->sale_date) ? $row->sale_date->format('Y-m-d') : substr((string) $row->sale_date, 0, 10),
             'daily_revenue' => (float) $row->daily_revenue,
+            'daily_cost' => (float) $row->daily_cost,
             'daily_profit' => (float) $row->daily_profit,
             'daily_quantity' => (float) $row->daily_quantity,
         ])
@@ -308,6 +362,7 @@ class AnalyticsService
         $dailyTrends = (clone $query)->select(
             'sale_date',
             DB::raw('SUM(quantity * unit_price) as daily_revenue'),
+            DB::raw('SUM(quantity * unit_cost) as daily_cost'),
             DB::raw('SUM(quantity * (unit_price - unit_cost)) as daily_profit'),
             DB::raw('SUM(quantity) as daily_quantity')
         )
@@ -317,6 +372,7 @@ class AnalyticsService
         ->map(fn ($row) => [
             'sale_date' => is_object($row->sale_date) ? $row->sale_date->format('Y-m-d') : substr((string) $row->sale_date, 0, 10),
             'daily_revenue' => (float) $row->daily_revenue,
+            'daily_cost' => (float) $row->daily_cost,
             'daily_profit' => (float) $row->daily_profit,
             'daily_quantity' => (float) $row->daily_quantity,
         ])
