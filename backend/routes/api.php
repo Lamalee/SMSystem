@@ -26,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Auth endpoints
     Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
+        Route::patch('/profile', [AuthController::class, 'updateProfile']);
         Route::post('/logout', [AuthController::class, 'dangXuat']);
     });
 
@@ -57,13 +58,12 @@ Route::middleware('auth:sanctum')->group(function () {
         // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu)
         Route::patch('/settings/{productId}', [InventoryController::class, 'updateSettings']);
 
-        // Xác nhận đã xử lý & xóa lô hàng cận hạn / hết hạn
-        Route::delete('/lots/{storageId}', [InventoryController::class, 'deleteLot']);
-
         // Toàn chuỗi (UC-14, UC-15) - Chỉ dành cho Quản lý chuỗi
         Route::middleware('role:CHAIN_MANAGER')->group(function () {
             Route::get('/chain', [InventoryController::class, 'chainInventory']);
             Route::get('/chain/alerts', [InventoryController::class, 'chainAlerts']);
+            // Xác nhận đã xử lý & xóa lô hàng cận hạn / hết hạn (Chỉ Quản lý chuỗi)
+            Route::delete('/lots/{storageId}', [InventoryController::class, 'deleteLot']);
         });
     });
 

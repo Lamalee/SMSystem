@@ -1056,7 +1056,7 @@
                 '<td class="text-right num fw-600">' + App.escapeHtml(daysText) + '</td>' +
                 '<td><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(tagText) + '</span></td>' +
                 '<td class="text-right" style="white-space:nowrap;">' +
-                  '<button type="button" class="btn btn-primary btn-sm alert-resolve-btn" data-idx="' + idx + '" title="Đánh dấu đã xử lý và xóa lô này khỏi kho" style="margin-right:6px;">Đã xử lý</button>' +
+                  (isChain ? '<button type="button" class="btn btn-primary btn-sm alert-resolve-btn" data-idx="' + idx + '" title="Đánh dấu đã xử lý và xóa lô này khỏi kho" style="margin-right:6px;">Đã xử lý</button>' : '') +
                   '<button type="button" class="btn btn-secondary btn-sm">Xem</button>' +
                 '</td>' +
               '</tr>';
@@ -3967,24 +3967,18 @@
       state.page = paged.page;
 
       slot.innerHTML =
-        '<div class="card-header"><h3 class="card-title">Danh sách tài khoản Chủ chi nhánh (' + filtered.length + ')</h3></div>' +
+        '<div class="card-header"><h3 class="card-title">Danh sách tài khoản Chủ chi nhánh (' + filtered.length + ')</h3><span class="card-subtitle">Nhấn chuột phải vào một dòng để Cập nhật hoặc Khóa / Mở khóa</span></div>' +
         '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>Họ và tên</th><th>Tên đăng nhập</th><th>Số điện thoại / Email</th><th>Chi nhánh phụ trách</th><th>Trạng thái</th><th class="text-right">Thao tác</th>' +
+          '<th>Họ và tên</th><th>Tên đăng nhập</th><th>Chi nhánh phụ trách</th><th>Trạng thái</th>' +
         '</tr></thead><tbody>' +
         paged.rows.map(function (u) {
           var isLocked = u.status === 'LOCKED';
           var branchName = u.branch ? u.branch.name : (App.getBranchName(u.branch_id) || 'Chưa gán');
-          var contactInfo = u.phone || u.email || u.contact || '—';
-          return '<tr>' +
+          return '<tr class="row-clickable user-ctx-row" data-id="' + u.id + '">' +
             '<td class="fw-600">' + App.escapeHtml(u.full_name) + '</td>' +
             '<td class="num">' + App.escapeHtml(u.username) + '</td>' +
-            '<td>' + App.escapeHtml(contactInfo) + '</td>' +
             '<td>' + App.escapeHtml(branchName) + '</td>' +
             '<td><span class="status-tag ' + (isLocked ? 'status-danger' : 'status-success') + '">' + (isLocked ? 'Đã khóa' : 'Hoạt động') + '</span></td>' +
-            '<td class="text-right" style="white-space:nowrap;">' +
-              '<button type="button" class="btn btn-secondary btn-sm edit-user-btn" data-id="' + u.id + '">Sửa</button> ' +
-              '<button type="button" class="btn ' + (isLocked ? 'btn-primary' : 'btn-danger') + ' btn-sm toggle-lock-btn" data-id="' + u.id + '">' + (isLocked ? 'Mở khóa' : 'Khóa') + '</button>' +
-            '</td>' +
           '</tr>';
         }).join('') +
         '</tbody></table></div>' +
@@ -3995,40 +3989,86 @@
         drawUsers();
       });
 
-      // Gắn sự kiện nút Sửa
-      document.querySelectorAll('.edit-user-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var id = Number(btn.getAttribute('data-id'));
-          var user = ownersList.find(function (x) { return x.id === id; });
-          if (user) openUserFormModal(user);
-        });
-      });
+      function closeUserContextMenu() {
+        var existing = document.getElementById('user-row-ctx-menu');
+        if (existing) existing.remove();
+      }
 
-      // Gắn sự kiện nút Khóa / Mở khóa (UC-13)
-      document.querySelectorAll('.toggle-lock-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var id = Number(btn.getAttribute('data-id'));
-          var user = ownersList.find(function (x) { return x.id === id; });
-          if (!user) return;
-          var willLock = user.status !== 'LOCKED';
-          var nextStatus = willLock ? 'LOCKED' : 'ACTIVE';
+      function confirmToggleLock(user) {
+        var willLock = user.status !== 'LOCKED';
+        var nextStatus = willLock ? 'LOCKED' : 'ACTIVE';
 
-          App.showConfirm({
-            title: willLock ? 'Xác nhận khóa tài khoản' : 'Xác nhận mở khóa tài khoản',
-            message: (willLock ? 'Bạn có chắc muốn KHÓA tài khoản "' : 'Mở khóa tài khoản "') + user.username + '" (' + user.full_name + ')?' +
-              (willLock ? ' Người dùng này sẽ bị đăng xuất và không thể truy cập hệ thống.' : ''),
-            confirmText: willLock ? 'Khóa tài khoản' : 'Mở khóa',
-            danger: willLock,
-            onConfirm: async function () {
-              try {
-                await apiCall('/users/' + user.id + '/status', 'PATCH', { status: nextStatus });
-                App.showToast(willLock ? 'Đã khóa tài khoản ' + user.username : 'Đã mở khóa tài khoản ' + user.username, 'success');
-                fetchUsers();
-              } catch (err) {
-                App.showToast('Lỗi: ' + err.message, 'error');
-              }
+        App.showConfirm({
+          title: willLock ? 'Xác nhận khóa tài khoản' : 'Xác nhận mở khóa tài khoản',
+          message: (willLock ? 'Bạn có chắc muốn KHÓA tài khoản "' : 'Mở khóa tài khoản "') + user.username + '" (' + user.full_name + ')?' +
+            (willLock ? ' Người dùng này sẽ bị đăng xuất và không thể truy cập hệ thống.' : ''),
+          confirmText: willLock ? 'Khóa tài khoản' : 'Mở khóa',
+          danger: willLock,
+          onConfirm: async function () {
+            try {
+              await apiCall('/users/' + user.id + '/status', 'PATCH', { status: nextStatus });
+              App.showToast(willLock ? 'Đã khóa tài khoản ' + user.username : 'Đã mở khóa tài khoản ' + user.username, 'success');
+              fetchUsers();
+            } catch (err) {
+              App.showToast('Lỗi: ' + err.message, 'error');
             }
-          });
+          }
+        });
+      }
+
+      function openUserContextMenu(e, user) {
+        closeUserContextMenu();
+        var isLocked = user.status === 'LOCKED';
+        var menu = document.createElement('div');
+        menu.id = 'user-row-ctx-menu';
+        menu.className = 'ctx-menu';
+        menu.innerHTML =
+          '<button type="button" class="ctx-menu-item" id="ctx-edit-user">Cập nhật tài khoản</button>' +
+          '<button type="button" class="ctx-menu-item ' + (isLocked ? '' : 'danger') + '" id="ctx-toggle-lock">' + (isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản') + '</button>';
+        document.body.appendChild(menu);
+
+        var menuW = menu.offsetWidth || 200;
+        var menuH = menu.offsetHeight || 90;
+        var posX = Math.min(e.clientX, window.innerWidth - menuW - 8);
+        var posY = Math.min(e.clientY, window.innerHeight - menuH - 8);
+        menu.style.left = Math.max(8, posX) + 'px';
+        menu.style.top = Math.max(8, posY) + 'px';
+
+        document.getElementById('ctx-edit-user').addEventListener('click', function () {
+          closeUserContextMenu();
+          openUserFormModal(user);
+        });
+        document.getElementById('ctx-toggle-lock').addEventListener('click', function () {
+          closeUserContextMenu();
+          confirmToggleLock(user);
+        });
+
+        var dismissHandler = function (ev) {
+          if (!menu.contains(ev.target)) {
+            closeUserContextMenu();
+            document.removeEventListener('click', dismissHandler);
+            document.removeEventListener('keydown', escHandler);
+          }
+        };
+        var escHandler = function (ev) {
+          if (ev.key === 'Escape') {
+            closeUserContextMenu();
+            document.removeEventListener('click', dismissHandler);
+            document.removeEventListener('keydown', escHandler);
+          }
+        };
+        setTimeout(function () {
+          document.addEventListener('click', dismissHandler);
+          document.addEventListener('keydown', escHandler);
+        }, 0);
+      }
+
+      document.querySelectorAll('.user-ctx-row').forEach(function (tr) {
+        tr.addEventListener('contextmenu', function (e) {
+          e.preventDefault();
+          var id = Number(tr.getAttribute('data-id'));
+          var user = ownersList.find(function (x) { return x.id === id; });
+          if (user) openUserContextMenu(e, user);
         });
       });
     }

@@ -969,10 +969,10 @@
       '</div>' +
       '</div>' +
       '</div>' +
-      '<div class="user-chip">' +
-      '<div class="user-avatar">' + escapeHtml(getInitials(user.full_name)) + '</div>' +
+      '<div class="user-chip" id="user-profile-btn" role="button" tabindex="0" title="Xem & cập nhật hồ sơ cá nhân" style="cursor:pointer;">' +
+      '<div class="user-avatar" id="header-user-avatar">' + escapeHtml(getInitials(user.full_name)) + '</div>' +
       '<div class="user-meta">' +
-      '<div class="user-name">' + escapeHtml(user.full_name) + '</div>' +
+      '<div class="user-name" id="header-user-name">' + escapeHtml(user.full_name) + '</div>' +
       '<div class="user-role">' + escapeHtml(roleText) + '</div>' +
       '</div>' +
       '</div>' +
@@ -1009,6 +1009,34 @@
     var bellTitle = document.getElementById('bell-dropdown-title');
     var bellListEl = document.getElementById('bell-dropdown-list');
     var markReadBtn = document.getElementById('bell-mark-read-btn');
+    var latestBellKeys = [];
+    var latestBellTodayKey = '';
+    var latestBellTotalCount = 0;
+
+    function getBellTodayKey() {
+      var now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    }
+
+    function readBellSeenState(todayKey) {
+      try {
+        var raw = window.localStorage.getItem(bellReadStorageKey);
+        if (!raw) return { date: todayKey, seen: [] };
+        var parsed = JSON.parse(raw);
+        if (!parsed || parsed.date !== todayKey || !Array.isArray(parsed.seen)) {
+          return { date: todayKey, seen: [] };
+        }
+        return parsed;
+      } catch (_e) {
+        return { date: todayKey, seen: [] };
+      }
+    }
+
+    function writeBellSeenState(todayKey, seenArr) {
+      try {
+        window.localStorage.setItem(bellReadStorageKey, JSON.stringify({ date: todayKey, seen: seenArr }));
+      } catch (_e) { }
+    }
 
     async function refreshBellNotifications() {
       var token = getApiToken();
@@ -1024,49 +1052,67 @@
 
         var lowList = json.low_stock_products || [];
         var expList = (json.expired_batches || []).concat(json.expiring_batches || []);
-        var totalCount = lowList.length + expList.length;
+        var allItems = [];
 
-        var now = new Date();
-        var todayKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-        var lowSig = lowList.map(function (a) { return (a.branch_id || '') + ':' + a.product_id + ':' + a.min_stock; }).sort().join(',');
-        var expSig = expList.map(function (a) { return a.id + ':' + a.days_until_expiry; }).sort().join(',');
-        currentBellSignature = todayKey + '|' + totalCount + '|' + lowSig + '|' + expSig;
+        expList.forEach(function (a) {
+          var d = Number(a.days_until_expiry);
+          var statusLbl = d < 0 ? ('Quá hạn ' + Math.abs(d) + ' ngày') : ('Còn ' + d + ' ngày');
+          allItems.push({
+            key: 'EXP:' + a.id,
+            title: (d < 0 ? 'Đã hết hạn: ' : 'Sắp hết hạn: ') + a.product_name,
+            meta: (isChain && a.branch_name ? a.branch_name + ' · ' : '') + 'Lô ' + a.batch_code + ' · ' + statusLbl
+          });
+        });
 
-        var savedSig = '';
-        try { savedSig = window.localStorage.getItem(bellReadStorageKey) || ''; } catch (_e) { }
+        lowList.forEach(function (a) {
+          allItems.push({
+            key: 'LOW:' + (a.branch_id || '') + ':' + a.product_id,
+            title: 'Tồn thấp: ' + a.product_name,
+            meta: (isChain && a.branch_name ? a.branch_name + ' · ' : '') + 'Còn ' + formatNumber(a.current_stock) + ' / Tối thiểu ' + formatNumber(a.min_stock)
+          });
+        });
+
+        var todayKey = getBellTodayKey();
+        var currentKeyMap = {};
+        allItems.forEach(function (it) { currentKeyMap[it.key] = true; });
+
+        var seenState = readBellSeenState(todayKey);
+        // Dọn các key không còn cảnh báo nữa để nếu tái phát sau này sẽ báo mới lại
+        var prunedSeen = seenState.seen.filter(function (k) { return !!currentKeyMap[k]; });
+        if (prunedSeen.length !== seenState.seen.length) {
+          writeBellSeenState(todayKey, prunedSeen);
+        }
+        var seenMap = {};
+        prunedSeen.forEach(function (k) { seenMap[k] = true; });
+
+        var unreadItems = allItems.filter(function (it) { return !seenMap[it.key]; });
+        latestBellKeys = allItems.map(function (it) { return it.key; });
+        latestBellTodayKey = todayKey;
+        latestBellTotalCount = allItems.length;
 
         if (bellBadge) {
-          bellBadge.textContent = String(totalCount);
-          if (totalCount === 0 || savedSig === currentBellSignature) {
+          bellBadge.textContent = String(unreadItems.length);
+          if (unreadItems.length === 0) {
             bellBadge.classList.add('read-cleared');
           } else {
             bellBadge.classList.remove('read-cleared');
           }
         }
         if (bellTitle) {
-          bellTitle.textContent = 'Cảnh báo tồn kho (' + totalCount + ')';
+          bellTitle.textContent = unreadItems.length > 0
+            ? ('Cảnh báo mới (' + unreadItems.length + ')')
+            : ('Cảnh báo tồn kho (' + allItems.length + ')');
         }
         if (bellListEl) {
-          var items = [];
-          expList.slice(0, 3).forEach(function (a) {
-            var d = Number(a.days_until_expiry);
-            var statusLbl = d < 0 ? ('Quá hạn ' + Math.abs(d) + ' ngày') : ('Còn ' + d + ' ngày');
-            items.push({
-              title: (d < 0 ? 'Đã hết hạn: ' : 'Sắp hết hạn: ') + a.product_name,
-              meta: (isChain && a.branch_name ? a.branch_name + ' · ' : '') + 'Lô ' + a.batch_code + ' · ' + statusLbl
-            });
-          });
-          lowList.slice(0, 3).forEach(function (a) {
-            items.push({
-              title: 'Tồn thấp: ' + a.product_name,
-              meta: (isChain && a.branch_name ? a.branch_name + ' · ' : '') + 'Còn ' + formatNumber(a.current_stock) + ' / Tối thiểu ' + formatNumber(a.min_stock)
-            });
-          });
-          bellListEl.innerHTML = items.length
-            ? items.map(function (it) {
+          if (unreadItems.length > 0) {
+            bellListEl.innerHTML = unreadItems.slice(0, 6).map(function (it) {
               return '<div class="bell-item"><div class="bell-item-title">' + escapeHtml(it.title) + '</div><div class="bell-item-meta">' + escapeHtml(it.meta) + '</div></div>';
-            }).join('')
-            : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
+            }).join('');
+          } else if (allItems.length > 0) {
+            bellListEl.innerHTML = '<div class="bell-item"><div class="bell-item-meta">Bạn đã xem tất cả ' + allItems.length + ' cảnh báo hiện tại.</div></div>';
+          } else {
+            bellListEl.innerHTML = '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
+          }
         }
       } catch (_err) {
         // Bỏ qua lỗi mạng tạm thời cho chuông thông báo
@@ -1084,13 +1130,21 @@
     if (markReadBtn) {
       markReadBtn.addEventListener('click', function (e) {
         e.stopPropagation();
-        try {
-          window.localStorage.setItem(bellReadStorageKey, currentBellSignature || '1');
-        } catch (err) { }
+        var todayKey = latestBellTodayKey || getBellTodayKey();
+        writeBellSeenState(todayKey, latestBellKeys.slice());
         if (bellBadge) {
+          bellBadge.textContent = '0';
           bellBadge.classList.add('read-cleared');
         }
-        showToast('Đã đánh dấu xem tất cả cảnh báo hôm nay.', 'success');
+        if (bellTitle) {
+          bellTitle.textContent = 'Cảnh báo tồn kho (' + latestBellTotalCount + ')';
+        }
+        if (bellListEl) {
+          bellListEl.innerHTML = latestBellTotalCount > 0
+            ? '<div class="bell-item"><div class="bell-item-meta">Bạn đã xem tất cả ' + latestBellTotalCount + ' cảnh báo hiện tại.</div></div>'
+            : '<div class="bell-item"><div class="bell-item-meta">Không có cảnh báo tồn kho mới.</div></div>';
+        }
+        showToast('Đã đánh dấu đã xem các cảnh báo hiện tại.', 'success');
         bellDropdown.classList.add('hidden');
       });
     }
@@ -1100,6 +1154,123 @@
         bellDropdown.classList.add('hidden');
       }
     });
+
+    async function openProfileModal() {
+      var token = getApiToken();
+      var profile = Object.assign({}, user);
+      if (token) {
+        try {
+          var meResp = await fetch(API_BASE_URL + '/auth/me', {
+            headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token }
+          });
+          var meJson = await meResp.json().catch(function () { return null; });
+          if (meResp.ok && meJson && meJson.data && meJson.data.user) {
+            profile = meJson.data.user;
+          }
+        } catch (_e) { }
+      }
+
+      var scopeText = profile.role === 'CHAIN_MANAGER'
+        ? 'Quản lý chuỗi (Toàn hệ thống)'
+        : ('Chủ chi nhánh · ' + ((profile.branch && profile.branch.name) ? profile.branch.name : getBranchName(profile.branch_id)));
+
+      showModal({
+        title: 'Hồ sơ cá nhân',
+        bodyHtml:
+          '<div id="prof-error"></div>' +
+          '<div class="kv-grid mb-16">' +
+            '<div><div class="kv-item-label">Tên đăng nhập</div><div class="kv-item-value num">' + escapeHtml(profile.username || '') + '</div></div>' +
+            '<div><div class="kv-item-label">Vai trò &amp; Phạm vi</div><div class="kv-item-value">' + escapeHtml(scopeText) + '</div></div>' +
+          '</div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="prof-fullname">Họ và tên *</label><input type="text" class="form-control" id="prof-fullname" value="' + escapeHtml(profile.full_name || '') + '"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="prof-email">Email</label><input type="email" class="form-control" id="prof-email" value="' + escapeHtml(profile.email || '') + '" placeholder="email@smarket.vn"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="prof-phone">Số điện thoại</label><input type="text" class="form-control" id="prof-phone" value="' + escapeHtml(profile.phone || '') + '" placeholder="0901234567"></div>' +
+          '<div style="border-top:1px solid var(--border-color);padding-top:14px;margin-top:8px;">' +
+            '<div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--text-primary);">Đổi mật khẩu (để trống nếu không đổi)</div>' +
+            '<div class="form-group mb-16"><label class="form-label" for="prof-curr-pass">Mật khẩu hiện tại</label><input type="password" class="form-control" id="prof-curr-pass" placeholder="Nhập mật khẩu hiện tại"></div>' +
+            '<div class="form-group"><label class="form-label" for="prof-new-pass">Mật khẩu mới (tối thiểu 6 ký tự)</label><input type="password" class="form-control" id="prof-new-pass" placeholder="Nhập mật khẩu mới"></div>' +
+          '</div>',
+        footerHtml:
+          '<button type="button" class="btn btn-secondary" id="prof-cancel">Hủy</button>' +
+          '<button type="button" class="btn btn-primary" id="prof-save">Lưu thay đổi</button>',
+        onMount: function () {
+          document.getElementById('prof-cancel').addEventListener('click', closeModal);
+          document.getElementById('prof-save').addEventListener('click', async function () {
+            var errEl = document.getElementById('prof-error');
+            var saveBtn = document.getElementById('prof-save');
+            var fullName = document.getElementById('prof-fullname').value.trim();
+            var email = document.getElementById('prof-email').value.trim();
+            var phone = document.getElementById('prof-phone').value.trim();
+            var currPass = document.getElementById('prof-curr-pass').value;
+            var newPass = document.getElementById('prof-new-pass').value;
+
+            if (!fullName) {
+              errEl.innerHTML = renderAlertBanner('error', 'Vui lòng nhập họ và tên.');
+              return;
+            }
+            if (newPass && newPass.length < 6) {
+              errEl.innerHTML = renderAlertBanner('error', 'Mật khẩu mới phải có ít nhất 6 ký tự.');
+              return;
+            }
+            if (newPass && !currPass) {
+              errEl.innerHTML = renderAlertBanner('error', 'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.');
+              return;
+            }
+            errEl.innerHTML = '';
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Đang lưu...';
+
+            try {
+              var payload = { full_name: fullName, email: email || null, phone: phone || null };
+              if (newPass) {
+                payload.current_password = currPass;
+                payload.new_password = newPass;
+              }
+              var resp = await fetch(API_BASE_URL + '/auth/profile', {
+                method: 'PATCH',
+                headers: {
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer ' + getApiToken()
+                },
+                body: JSON.stringify(payload)
+              });
+              var json = await resp.json().catch(function () { return null; });
+              if (!resp.ok) {
+                errEl.innerHTML = renderAlertBanner('error', (json && json.message) ? json.message : 'Không thể cập nhật hồ sơ.');
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Lưu thay đổi';
+                return;
+              }
+              var updatedUser = (json && json.data && json.data.user) ? json.data.user : Object.assign({}, user, payload);
+              user.full_name = updatedUser.full_name;
+              user.email = updatedUser.email;
+              user.phone = updatedUser.phone;
+              try {
+                var sess = getSession() || {};
+                sess.user = Object.assign({}, sess.user || {}, updatedUser);
+                window.localStorage.setItem(LS_SESSION, JSON.stringify(sess));
+              } catch (_e) { }
+              var nameEl = document.getElementById('header-user-name');
+              var avatarEl = document.getElementById('header-user-avatar');
+              if (nameEl) nameEl.textContent = updatedUser.full_name;
+              if (avatarEl) avatarEl.textContent = getInitials(updatedUser.full_name);
+              closeModal();
+              showToast('Đã cập nhật hồ sơ cá nhân thành công.', 'success');
+            } catch (_err) {
+              errEl.innerHTML = renderAlertBanner('error', 'Lỗi kết nối máy chủ khi cập nhật hồ sơ.');
+              saveBtn.disabled = false;
+              saveBtn.textContent = 'Lưu thay đổi';
+            }
+          });
+        }
+      });
+    }
+
+    var profileBtn = document.getElementById('user-profile-btn');
+    if (profileBtn) {
+      profileBtn.addEventListener('click', openProfileModal);
+    }
 
     document.getElementById('logout-btn').addEventListener('click', function () {
       chonDangXuat(rootPrefix);

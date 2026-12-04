@@ -276,9 +276,9 @@ class Batch2And3ApiTest extends TestCase
     }
 
     /**
-     * Test đánh dấu đã xử lý & xóa lô hàng cận hạn/hết hạn + kiểm tra cô lập chi nhánh
+     * Test chỉ Quản lý chuỗi được xử lý & xóa lô hết hạn; Chủ chi nhánh bị từ chối 403
      */
-    public function test_branch_owner_can_resolve_and_delete_expired_lot_with_branch_isolation(): void
+    public function test_only_chain_manager_can_resolve_and_delete_expired_lot(): void
     {
         $import = \App\Models\DataImport::create([
             'branch_id' => $this->branch->id,
@@ -296,7 +296,7 @@ class Batch2And3ApiTest extends TestCase
 
         $product = Product::firstOrFail();
 
-        $ownLot = \App\Models\Storage::create([
+        $lot = \App\Models\Storage::create([
             'import_id' => $import->id,
             'branch_id' => $this->branch->id,
             'product_id' => $product->id,
@@ -306,28 +306,17 @@ class Batch2And3ApiTest extends TestCase
             'qty_remaining' => 5,
         ]);
 
-        $otherBranch = Branch::create(['name' => 'Chi nhánh khác', 'address' => 'Q10', 'status' => 'ACTIVE']);
-        $otherLot = \App\Models\Storage::create([
-            'import_id' => $import->id,
-            'branch_id' => $otherBranch->id,
-            'product_id' => $product->id,
-            'code' => 'LOT_EXP_OTHER',
-            'import_date' => now()->subDays(10)->toDateString(),
-            'expiry_date' => now()->subDays(1)->toDateString(),
-            'qty_remaining' => 5,
-        ]);
-
-        // Không được xóa lô của chi nhánh khác -> 403
+        // Chủ chi nhánh chỉ xem, không được xóa -> 403
         $this->actingAs($this->branchOwner, 'sanctum')
-            ->deleteJson('/api/inventory/lots/' . $otherLot->id)
+            ->deleteJson('/api/inventory/lots/' . $lot->id)
             ->assertStatus(403);
-        $this->assertDatabaseHas('storages', ['id' => $otherLot->id]);
+        $this->assertDatabaseHas('storages', ['id' => $lot->id]);
 
-        // Được xóa lô của chi nhánh mình -> 200 & xóa khỏi DB
-        $this->actingAs($this->branchOwner, 'sanctum')
-            ->deleteJson('/api/inventory/lots/' . $ownLot->id)
+        // Quản lý chuỗi được xử lý & xóa -> 200
+        $this->actingAs($this->chainManager, 'sanctum')
+            ->deleteJson('/api/inventory/lots/' . $lot->id)
             ->assertStatus(200)
             ->assertJson(['success' => true]);
-        $this->assertDatabaseMissing('storages', ['id' => $ownLot->id]);
+        $this->assertDatabaseMissing('storages', ['id' => $lot->id]);
     }
 }

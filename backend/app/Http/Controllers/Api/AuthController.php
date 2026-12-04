@@ -7,6 +7,8 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -70,6 +72,61 @@ class AuthController extends Controller
 
         return response()->json([
             'code' => 'SUCCESS',
+            'data' => [
+                'user' => [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'full_name' => $user->full_name,
+                    'email' => $user->email,
+                    'phone' => $user->phone,
+                    'role' => $user->role,
+                    'status' => $user->status,
+                    'branch_id' => $user->branch_id,
+                    'branch' => $user->branch ? [
+                        'id' => $user->branch->id,
+                        'name' => $user->branch->name,
+                        'address' => $user->branch->address,
+                    ] : null,
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Cập nhật thông tin hồ sơ cá nhân của tài khoản đang đăng nhập.
+     * PATCH /api/auth/profile
+     */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'full_name' => ['required', 'string', 'max:100'],
+            'email' => ['nullable', 'email', 'max:100', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'current_password' => ['nullable', 'string'],
+            'new_password' => ['nullable', 'string', 'min:6'],
+        ]);
+
+        if (! empty($validated['new_password'])) {
+            if (empty($validated['current_password']) || ! Hash::check($validated['current_password'], $user->password_hash)) {
+                return response()->json([
+                    'code' => 'INVALID_CURRENT_PASSWORD',
+                    'message' => 'Mật khẩu hiện tại không đúng.',
+                ], 422);
+            }
+            $user->password_hash = Hash::make($validated['new_password']);
+        }
+
+        $user->full_name = $validated['full_name'];
+        $user->email = $validated['email'] ?? null;
+        $user->phone = $validated['phone'] ?? null;
+        $user->save();
+        $user->load('branch');
+
+        return response()->json([
+            'code' => 'SUCCESS',
+            'message' => 'Đã cập nhật thông tin hồ sơ thành công.',
             'data' => [
                 'user' => [
                     'id' => $user->id,
