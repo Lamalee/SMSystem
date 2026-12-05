@@ -30,16 +30,7 @@ class DatabaseSeeder extends Seeder
             ['id' => 5, 'name' => 'Hóa mỹ phẩm & Gia dụng'],
         ]);
 
-        // 3. Model Versions (Phiên bản mô hình AI)
-        DB::table('model_versions')->insertOrIgnore([
-            [
-                'id' => 1,
-                'version' => 'v1.2.0-lightgbm',
-                'trained_at' => '2026-11-20 03:00:00',
-                'metrics' => json_encode(['mae' => 2.14, 'rmse' => 3.05, 'r2' => 0.885, 'samples' => 12500]),
-                'is_active' => true,
-            ]
-        ]);
+        // 3. Model Versions: Không seed mô hình ảo; Quản lý chuỗi sẽ huấn luyện mô hình thật ở UC-26.
 
         // 4. Users (5 tài khoản mẫu, mật khẩu '123456')
         $hashedPassword = Hash::make('123456');
@@ -145,5 +136,8 @@ class DatabaseSeeder extends Seeder
 
         // 6. Seed dữ liệu vận hành mẫu (nhập kho, bán hàng, lịch sử import & lỗi) để kiểm thử đầy đủ
         $this->call(DemoOperationalDataSeeder::class);
+
+        // 7. Seed 60 ngày bán hàng liên tục theo ngày cho các chi nhánh ACTIVE (phục vụ huấn luyện & dự báo AI)
+        $this->call(RealisticDailySalesSeeder::class);
     }
 }

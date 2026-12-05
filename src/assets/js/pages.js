@@ -3005,86 +3005,146 @@
   }
 
   // =========================================================================
-  // 12. DỰ BÁO NHU CẦU TIÊU THỤ (Split Config + Result Workspace + Pagination)
+  // 12. DỰ BÁO NHU CẦU TIÊU THỤ (UC-22 — Khớp sơ đồ tuần tự DuBaoAIController)
   // =========================================================================
   function renderChainForecastPage(ctx) {
-    var models = D.getModels();
-    var activeModel = models.find(function (m) { return m.is_active; });
+    var today = getTodayIso();
+    var metaState = { branches: [], categories: [], products: [], activeModel: null };
     var state = { page: 1, lastResult: null };
 
-    var branchOpts = '<option value="">Toàn chuỗi</option>' +
-      D.branches.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
-    var catOpts = '<option value="">Tất cả nhóm hàng</option>' +
-      D.categories.map(function (c) { return '<option value="' + c.id + '">' + App.escapeHtml(c.name) + '</option>'; }).join('');
-    var prodOpts = '<option value="">Tất cả sản phẩm trong nhóm</option>' +
-      D.products.map(function (p) { return '<option value="' + p.id + '">' + App.escapeHtml(p.code + ' - ' + p.name) + '</option>'; }).join('');
-
-    ctx.container.innerHTML =
-      '<div class="page-intro">' +
-        '<div><h2>Dự báo nhu cầu tiêu thụ (AI)</h2><p>Khởi chạy dự báo sản lượng theo ngày hoặc tuần dựa trên mô hình AI đang kích hoạt.</p></div>' +
-        '<a href="forecast-history.html" class="btn btn-secondary">Lịch sử dự báo</a>' +
-      '</div>' +
-      '<div class="grid-config-main">' +
-        '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Cấu hình tham số dự báo</h3></div>' +
-          '<div class="alert-banner ' + (activeModel ? 'info' : 'error') + ' mb-16">' +
-            (activeModel
-              ? '<div><strong>Mô hình hiện hành:</strong><br><span class="num">' + App.escapeHtml(activeModel.version) + '</span> · R² = ' + activeModel.metrics.r2 + '</div>'
-              : '<div>Chưa có mô hình AI nào được kích hoạt.</div>') +
-          '</div>' +
-          '<div style="display:grid;gap:12px;">' +
-            '<div class="form-group"><label class="form-label" for="fc-branch">Phạm vi chi nhánh</label><select class="form-control" id="fc-branch">' + branchOpts + '</select></div>' +
-            '<div class="form-group"><label class="form-label" for="fc-cat">Nhóm hàng</label><select class="form-control" id="fc-cat">' + catOpts + '</select></div>' +
-            '<div class="form-group"><label class="form-label" for="fc-prod">Sản phẩm</label><select class="form-control" id="fc-prod">' + prodOpts + '</select></div>' +
-            '<div class="form-group"><label class="form-label" for="fc-gran">Độ chi tiết</label><select class="form-control" id="fc-gran"><option value="DAILY">Theo ngày (DAILY)</option><option value="WEEKLY">Theo tuần (WEEKLY)</option></select></div>' +
-            '<div class="form-group"><label class="form-label" for="fc-from">Dự báo từ</label><input type="date" class="form-control" id="fc-from" value="' + D.addDays(D.AS_OF_DATE, 1) + '"></div>' +
-            '<div class="form-group"><label class="form-label" for="fc-to">Dự báo đến</label><input type="date" class="form-control" id="fc-to" value="' + D.addDays(D.AS_OF_DATE, 14) + '"></div>' +
-            '<button type="button" class="btn btn-primary btn-block" id="fc-run-btn">Thực hiện dự báo</button>' +
+    // 1. DuBaoTieuThu() -> tải metadata thật từ MySQL rồi gọi 2. HienThiUIDuBaoTieuThu()
+    async function DuBaoTieuThu() {
+      ctx.container.innerHTML =
+        '<div class="page-intro">' +
+          '<div><h2>Dự báo nhu cầu tiêu thụ (AI)</h2><p>Khởi chạy dự báo sản lượng theo ngày, tuần hoặc tháng bằng mô hình Python (pandas + scikit-learn) đang kích hoạt.</p></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-secondary" id="fc-cancel-btn">Huỷ</button>' +
+            '<a href="forecast-history.html" class="btn btn-secondary">Lịch sử dự báo</a>' +
           '</div>' +
         '</div>' +
-        '<div>' +
-          '<div id="fc-error-slot"></div>' +
-          '<div id="fc-result-slot">' +
-            '<div class="card">' +
-              App.renderEmptyState('Sẵn sàng chạy dự báo nhu cầu', 'Chọn ít nhất một phạm vi chi nhánh, nhóm hàng hoặc sản phẩm ở khung cấu hình bên trái rồi nhấn Thực hiện dự báo.') +
+        '<div id="fc-main-slot"><div class="skeleton-block">Đang tải cấu hình mô hình AI và danh mục từ máy chủ...</div></div>';
+
+      document.getElementById('fc-cancel-btn').addEventListener('click', HuyXemDuBao);
+
+      try {
+        var meta = await apiJson('/forecasts/meta');
+        metaState.branches = (meta && meta.branches) ? meta.branches : [];
+        metaState.categories = (meta && meta.categories) ? meta.categories : [];
+        metaState.products = (meta && meta.products) ? meta.products : [];
+        metaState.activeModel = (meta && meta.active_model) ? meta.active_model : null;
+        HienThiUIDuBaoTieuThu();
+      } catch (err) {
+        document.getElementById('fc-main-slot').innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải cấu hình dự báo.');
+      }
+    }
+
+    // 9. HuyXemDuBao() -> 10. Về lại trang chủ
+    function HuyXemDuBao() {
+      window.location.href = 'dashboard.html';
+    }
+
+    // 2. HienThiUIDuBaoTieuThu() -> 3. Hiển thị giao diện + form chọn giai đoạn
+    function HienThiUIDuBaoTieuThu() {
+      var activeModel = metaState.activeModel;
+      var branchOpts = '<option value="">Toàn chuỗi (' + metaState.branches.length + ' chi nhánh)</option>' +
+        metaState.branches.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
+      var catOpts = '<option value="">Tất cả nhóm hàng</option>' +
+        metaState.categories.map(function (c) { return '<option value="' + c.id + '">' + App.escapeHtml(c.name) + '</option>'; }).join('');
+      var prodOpts = '<option value="">Tất cả sản phẩm trong nhóm</option>' +
+        metaState.products.map(function (p) { return '<option value="' + p.id + '">' + App.escapeHtml(p.code + ' - ' + p.name) + '</option>'; }).join('');
+
+      var modelBannerHtml = activeModel && activeModel.has_artifact
+        ? '<div class="alert-banner info mb-16"><div><strong>Mô hình hiện hành:</strong><br><span class="num">' + App.escapeHtml(activeModel.version) + '</span> · R² = ' + App.formatDecimal((activeModel.metrics && activeModel.metrics.r2) || 0, 3) + '</div></div>'
+        : '<div class="alert-banner error mb-16"><div>Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào <a href="model-training.html" style="font-weight:600;text-decoration:underline;">Huấn luyện mô hình (UC-26)</a> trước.</div></div>';
+
+      document.getElementById('fc-main-slot').innerHTML =
+        '<div class="grid-config-main">' +
+          '<div class="card">' +
+            '<div class="card-header"><h3 class="card-title">Cấu hình tham số dự báo</h3></div>' +
+            modelBannerHtml +
+            '<div style="display:grid;gap:12px;">' +
+              '<div class="form-group"><label class="form-label" for="fc-branch">Phạm vi chi nhánh</label><select class="form-control" id="fc-branch">' + branchOpts + '</select></div>' +
+              '<div class="form-group"><label class="form-label" for="fc-cat">Nhóm hàng</label><select class="form-control" id="fc-cat">' + catOpts + '</select></div>' +
+              '<div class="form-group"><label class="form-label" for="fc-prod">Sản phẩm</label><select class="form-control" id="fc-prod">' + prodOpts + '</select></div>' +
+              '<div class="form-group"><label class="form-label" for="fc-gran">Độ chi tiết</label>' +
+                '<select class="form-control" id="fc-gran"><option value="DAILY">Theo ngày (DAILY)</option><option value="WEEKLY">Theo tuần (WEEKLY)</option><option value="MONTHLY">Theo tháng (MONTHLY)</option></select>' +
+              '</div>' +
+              '<div class="form-group"><label class="form-label" for="fc-from">Dự báo từ</label><input type="date" class="form-control" id="fc-from" value="' + shiftIsoDate(today, 1) + '"></div>' +
+              '<div class="form-group"><label class="form-label" for="fc-to">Dự báo đến</label><input type="date" class="form-control" id="fc-to" value="' + shiftIsoDate(today, 14) + '"></div>' +
+              '<button type="button" class="btn btn-primary btn-block" id="fc-run-btn"' + ((!activeModel || !activeModel.has_artifact) ? ' disabled' : '') + '>Thực hiện dự báo</button>' +
             '</div>' +
           '</div>' +
-        '</div>' +
-      '</div>';
+          '<div>' +
+            '<div id="fc-error-slot"></div>' +
+            '<div id="fc-result-slot">' +
+              '<div class="card">' +
+                App.renderEmptyState('Sẵn sàng chạy dự báo nhu cầu', 'Chọn phạm vi toàn chuỗi hoặc từng chi nhánh / nhóm hàng / sản phẩm ở khung bên trái rồi nhấn Thực hiện dự báo.') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
 
-    var catEl = document.getElementById('fc-cat');
-    var prodEl = document.getElementById('fc-prod');
-    catEl.addEventListener('change', function () {
-      var cid = Number(catEl.value || 0);
-      var list = cid ? D.products.filter(function (p) { return p.category_id === cid; }) : D.products;
-      prodEl.innerHTML = '<option value="">Tất cả sản phẩm trong nhóm</option>' +
-        list.map(function (p) { return '<option value="' + p.id + '">' + App.escapeHtml(p.code + ' - ' + p.name) + '</option>'; }).join('');
-    });
+      var catEl = document.getElementById('fc-cat');
+      var prodEl = document.getElementById('fc-prod');
+      catEl.addEventListener('change', function () {
+        var cid = Number(catEl.value || 0);
+        var list = cid ? metaState.products.filter(function (p) { return Number(p.category_id) === cid; }) : metaState.products;
+        prodEl.innerHTML = '<option value="">Tất cả sản phẩm trong nhóm</option>' +
+          list.map(function (p) { return '<option value="' + p.id + '">' + App.escapeHtml(p.code + ' - ' + p.name) + '</option>'; }).join('');
+      });
 
-    document.getElementById('fc-run-btn').addEventListener('click', runForecast);
+      document.getElementById('fc-run-btn').addEventListener('click', XemDuBaoTieuThu);
+    }
 
     function drawForecastOutput() {
       var res = state.lastResult;
       if (!res) return;
       var resSlot = document.getElementById('fc-result-slot');
-      var paged = App.paginateList(res.details, state.page, 7);
+      var paged = App.paginateList(res.details, state.page, 10);
       state.page = paged.page;
 
+      var branchLabel = 'Toàn chuỗi';
+      if (res.forecast.branch_id) {
+        var bObj = metaState.branches.find(function (b) { return Number(b.id) === Number(res.forecast.branch_id); });
+        branchLabel = bObj ? bObj.name : ('Chi nhánh #' + res.forecast.branch_id);
+      }
+
+      var gran = String(res.forecast.granularity || 'DAILY').toUpperCase();
+      function formatPeriodCell(iso) {
+        var s = String(iso || '').slice(0, 10);
+        if (gran === 'MONTHLY' && s.length >= 7) {
+          return 'Tháng ' + s.slice(5, 7) + '/' + s.slice(0, 4);
+        }
+        if (gran === 'WEEKLY') {
+          return 'Tuần ' + App.formatDate(s);
+        }
+        return App.formatDate(s);
+      }
+
+      var histSubtitlePrefix = gran === 'MONTHLY'
+        ? 'Lịch sử theo tháng gần nhất'
+        : (gran === 'WEEKLY' ? 'Lịch sử theo tuần gần nhất' : '14 ngày bán gần nhất');
+
       resSlot.innerHTML =
-        '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng nhu cầu dự báo</div><div class="kpi-value">' + App.formatNumber(res.totalPred) + '</div><div class="kpi-delta neutral">Đơn vị sản lượng</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Số điểm dự báo</div><div class="kpi-value">' + res.details.length + '</div><div class="kpi-delta neutral">' + res.granularity + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Phiên bản mô hình</div><div class="kpi-value" style="font-size:15px;">' + App.escapeHtml(activeModel.version) + '</div><div class="kpi-delta neutral">Mã dự báo #' + res.saved.id + '</div></div>' +
+        '<div class="kpi-strip">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Tổng nhu cầu dự báo</div><div class="kpi-value">' + App.formatDecimal(res.total_predicted, 1) + '</div><div class="kpi-delta neutral">Đơn vị sản lượng</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Số điểm dự báo</div><div class="kpi-value">' + res.details.length + '</div><div class="kpi-delta neutral">' + App.escapeHtml(gran) + ' · ' + App.escapeHtml(branchLabel) + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Phiên bản mô hình</div><div class="kpi-value" style="font-size:15px;">' + App.escapeHtml(res.forecast.model_version) + '</div><div class="kpi-delta neutral">Mã dự báo #' + res.forecast.id + '</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Biểu đồ lịch sử tiêu thụ và dự báo</h3><span class="card-subtitle">14 ngày gần nhất vs Kỳ dự báo</span></div>' +
+          '<div class="card-header"><h3 class="card-title">Biểu đồ lịch sử tiêu thụ và dự báo</h3><span class="card-subtitle">' + histSubtitlePrefix + ' vs Kỳ dự báo (' + App.formatDate(res.forecast.forecast_from) + ' – ' + App.formatDate(res.forecast.forecast_to) + ')</span></div>' +
           '<div class="chart-box"><canvas id="fc-chart"></canvas></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng chi tiết dự báo (forecast_details)</h3></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày / Kỳ bắt đầu</th><th>Phạm vi</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
+          '<div class="card-header"><h3 class="card-title">Bảng chi tiết dự báo (forecast_details)</h3><span class="card-subtitle">Đã lưu vào cơ sở dữ liệu MySQL</span></div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày / Kỳ bắt đầu</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
           paged.rows.map(function (d) {
-            return '<tr><td class="num fw-600">' + App.formatDate(d.period_date) + '</td><td>' + App.escapeHtml(App.getBranchName(res.branchId)) + '</td><td class="text-right num fw-600">' + App.formatNumber(d.predicted_qty) + '</td></tr>';
+            return '<tr>' +
+              '<td class="num fw-600">' + formatPeriodCell(d.period_date) + '</td>' +
+              '<td class="num">' + App.escapeHtml(d.product_code || '') + '</td>' +
+              '<td>' + App.escapeHtml(d.product_name || '') + '</td>' +
+              '<td class="text-right num fw-600">' + App.formatDecimal(d.predicted_qty, 1) + '</td>' +
+            '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(paged, 'fc-details') +
@@ -3095,10 +3155,22 @@
         drawForecastOutput();
       });
 
-      var recentHistDates = res.histDates.slice(-14);
-      var labels = recentHistDates.map(function (d) { return d.slice(5); }).concat(res.details.map(function (d) { return d.period_date.slice(5); }));
-      var histSeries = recentHistDates.map(function (d) { return res.histByDay[d]; }).concat(res.details.map(function () { return null; }));
-      var predSeries = recentHistDates.map(function () { return null; }).concat(res.details.map(function (d) { return d.predicted_qty; }));
+      function formatChartLabel(iso) {
+        var s = String(iso || '').slice(0, 10);
+        if (gran === 'MONTHLY' && s.length >= 7) {
+          return 'Thg ' + s.slice(5, 7) + '/' + s.slice(0, 4);
+        }
+        if (gran === 'WEEKLY' && s.length === 10) {
+          return 'Tuần ' + s.slice(8, 10) + '/' + s.slice(5, 7);
+        }
+        return s.length === 10 ? (s.slice(8, 10) + '/' + s.slice(5, 7)) : s;
+      }
+
+      var hist = res.historical_trends || [];
+      var periods = res.period_totals || [];
+      var labels = hist.map(function (h) { return formatChartLabel(h.date); }).concat(periods.map(function (p) { return formatChartLabel(p.period_date); }));
+      var histSeries = hist.map(function (h) { return Number(h.quantity || 0); }).concat(periods.map(function () { return null; }));
+      var predSeries = hist.map(function () { return null; }).concat(periods.map(function (p) { return Number(p.predicted_qty || 0); }));
 
       App.renderChart('fc-chart', function (colors) {
         return {
@@ -3121,101 +3193,57 @@
       });
     }
 
-    function runForecast() {
+    // 4. XemDuBaoTieuThu() -> 5. layDuBaoTieuThu() (POST /api/forecasts)
+    async function XemDuBaoTieuThu() {
       var errSlot = document.getElementById('fc-error-slot');
+      var resSlot = document.getElementById('fc-result-slot');
+      var runBtn = document.getElementById('fc-run-btn');
       errSlot.innerHTML = '';
 
-      if (!activeModel) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Chưa có mô hình kích hoạt. Không thể thực hiện dự báo.');
-        return;
-      }
-
       var bId = document.getElementById('fc-branch').value ? Number(document.getElementById('fc-branch').value) : null;
-      var cId = catEl.value ? Number(catEl.value) : null;
-      var pId = prodEl.value ? Number(prodEl.value) : null;
+      var cId = document.getElementById('fc-cat').value ? Number(document.getElementById('fc-cat').value) : null;
+      var pId = document.getElementById('fc-prod').value ? Number(document.getElementById('fc-prod').value) : null;
       var gran = document.getElementById('fc-gran').value;
       var from = document.getElementById('fc-from').value;
       var to = document.getElementById('fc-to').value;
 
-      if (!cId && !pId && !bId) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn ít nhất một phạm vi chi nhánh, nhóm hàng hoặc sản phẩm để dự báo.');
-        return;
-      }
       if (!from || !to || from > to) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Khoảng thời gian dự báo không hợp lệ');
+        errSlot.innerHTML = App.renderAlertBanner('error', 'Khoảng thời gian dự báo không hợp lệ.');
         return;
       }
 
-      var histFrom = D.addDays(D.AS_OF_DATE, -29);
-      var histRows = App.filterSales({ branchId: bId, categoryId: cId, productId: pId, fromDate: histFrom, toDate: D.AS_OF_DATE });
-      var distinctDays = {};
-      histRows.forEach(function (r) { distinctDays[r.sale_date] = true; });
-      if (Object.keys(distinctDays).length < 7) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Thiếu dữ liệu lịch sử để huấn luyện/dự báo cho phạm vi này.');
-        return;
-      }
+      runBtn.disabled = true;
+      runBtn.textContent = 'Đang chạy dự báo AI...';
+      resSlot.innerHTML = '<div class="card"><div class="skeleton-block">Đang gọi Python (scikit-learn) nạp mô hình và tính toán dự báo...</div></div>';
 
-      var histByDay = {};
-      histRows.forEach(function (r) {
-        histByDay[r.sale_date] = (histByDay[r.sale_date] || 0) + r.quantity;
-      });
-      var histDates = Object.keys(histByDay).sort();
-      var avgDaily = histRows.reduce(function (s, r) { return s + r.quantity; }, 0) / Math.max(1, histDates.length);
-
-      var horizonDays = D.diffDays(from, to) + 1;
-      var details = [];
-      if (gran === 'DAILY') {
-        for (var i = 0; i < horizonDays; i++) {
-          var dtStr = D.addDays(from, i);
-          var dow = new Date(dtStr + 'T00:00:00Z').getUTCDay();
-          var factor = (dow === 0 || dow === 6) ? 1.22 : (dow === 5 ? 1.08 : 0.95);
-          details.push({
+      try {
+        var res = await apiJson('/forecasts', {
+          method: 'POST',
+          body: JSON.stringify({
             branch_id: bId,
+            category_id: cId,
             product_id: pId,
-            period_date: dtStr,
-            predicted_qty: Math.max(1, Math.round(avgDaily * factor))
-          });
-        }
-      } else {
-        for (var w = 0; w < horizonDays; w += 7) {
-          var wDate = D.addDays(from, w);
-          var daysInWeek = Math.min(7, horizonDays - w);
-          details.push({
-            branch_id: bId,
-            product_id: pId,
-            period_date: wDate,
-            predicted_qty: Math.max(1, Math.round(avgDaily * daysInWeek * 1.04))
-          });
-        }
+            granularity: gran,
+            forecast_from: from,
+            forecast_to: to
+          })
+        });
+
+        errSlot.innerHTML = App.renderAlertBanner('success', (res.message || 'Dự báo thành công') + ' (Mã dự báo #' + res.forecast.id + ').');
+        state.page = 1;
+        state.lastResult = res;
+        drawForecastOutput();
+      } catch (err) {
+        App.destroyChart('fc-chart');
+        errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Không thể thực hiện dự báo.');
+        resSlot.innerHTML = '';
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = 'Thực hiện dự báo';
       }
-
-      var saved = D.addForecast({
-        model_version_id: activeModel.id,
-        created_by: ctx.user.id,
-        branch_id: bId,
-        product_id: pId,
-        category_id: cId,
-        granularity: gran,
-        forecast_from: from,
-        forecast_to: to,
-        created_at: D.AS_OF_DATE + ' ' + new Date().toTimeString().slice(0, 8)
-      }, details);
-
-      var totalPred = details.reduce(function (s, d) { return s + d.predicted_qty; }, 0);
-      errSlot.innerHTML = App.renderAlertBanner('success', 'Dự báo thành công (Mã dự báo #' + saved.id + ').');
-
-      state.page = 1;
-      state.lastResult = {
-        saved: saved,
-        branchId: bId,
-        granularity: gran,
-        details: details,
-        totalPred: totalPred,
-        histByDay: histByDay,
-        histDates: histDates
-      };
-      drawForecastOutput();
     }
+
+    DuBaoTieuThu();
   }
 
   // =========================================================================
@@ -3694,147 +3722,255 @@
   }
 
   // =========================================================================
-  // 16. HUẤN LUYỆN LẠI MÔ HÌNH AI (3-Step Stepper + Comparison)
+  // 16. HUẤN LUYỆN LẠI MÔ HÌNH AI (UC-26 — Khớp sơ đồ tuần tự DuBaoAIController)
   // =========================================================================
   function renderChainModelTrainingPage(ctx) {
-    function renderMain() {
-      var models = D.getModels();
-      var active = models.find(function (m) { return m.is_active; }) || models[models.length - 1];
+    var modelsCache = [];
+    var activeModel = null;
+    var selectedBaseModelId = null;
 
+    // 1. RetrainModel() -> 2. HienThiVersionList() -> 3. LayDuLieuVersion()
+    async function RetrainModel() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Huấn luyện lại mô hình AI</h2><p>Đào tạo phiên bản mô hình mới trên tập dữ liệu 90 ngày mới nhất và kiểm định chỉ số trước khi kích hoạt.</p></div>' +
-          '<button type="button" class="btn btn-primary" id="train-start-btn">Bắt đầu huấn luyện</button>' +
-        '</div>' +
-        '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Mô hình đang kích hoạt hiện hành</h3><span class="status-tag status-success">Đang kích hoạt</span></div>' +
-          '<div class="kpi-grid" style="margin-bottom:0;">' +
-            '<div class="kpi-card"><div class="kpi-label">Phiên bản</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(active.version) + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">Thời điểm huấn luyện</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(active.trained_at) + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">MAE / RMSE</div><div class="kpi-value" style="font-size:18px;">' + active.metrics.mae + ' / ' + active.metrics.rmse + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">R² / MAPE</div><div class="kpi-value" style="font-size:18px;">' + active.metrics.r2 + ' / ' + active.metrics.mape + '%</div></div>' +
+          '<div><h2>Huấn luyện lại mô hình AI</h2><p>Đào tạo phiên bản mô hình mới bằng Python (pandas + scikit-learn) trên dữ liệu bán hàng thực tế và kiểm định chỉ số trước khi kích hoạt.</p></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-secondary" id="train-cancel-btn">Huỷ</button>' +
+            '<button type="button" class="btn btn-primary" id="train-start-btn" disabled>Bắt đầu huấn luyện</button>' +
           '</div>' +
         '</div>' +
-        '<div id="train-progress-slot"></div>' +
-        '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Lịch sử các phiên bản mô hình (model_versions)</h3><span class="card-subtitle">Lưu trữ đầy đủ, không xóa lịch sử cũ</span></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-            '<th>ID</th><th>Phiên bản</th><th>Thời điểm huấn luyện</th><th class="text-right">MAE</th><th class="text-right">RMSE</th><th class="text-right">R²</th><th class="text-right">MAPE</th><th>Trạng thái</th><th class="text-right">Thao tác</th>' +
-          '</tr></thead><tbody>' +
-          models.slice().reverse().map(function (m) {
-            return '<tr>' +
-              '<td class="num">#' + m.id + '</td>' +
-              '<td class="num fw-600">' + App.escapeHtml(m.version) + '</td>' +
-              '<td class="num">' + App.escapeHtml(m.trained_at) + '</td>' +
-              '<td class="text-right num">' + m.metrics.mae + '</td>' +
-              '<td class="text-right num">' + m.metrics.rmse + '</td>' +
-              '<td class="text-right num fw-600">' + m.metrics.r2 + '</td>' +
-              '<td class="text-right num">' + m.metrics.mape + '%</td>' +
-              '<td>' + (m.is_active ? '<span class="status-tag status-success">Đang kích hoạt</span>' : '<span class="status-tag status-neutral">Lưu trữ</span>') + '</td>' +
-              '<td class="text-right">' +
-                (!m.is_active ? '<button type="button" class="btn btn-secondary btn-sm activate-model-btn" data-id="' + m.id + '">Kích hoạt</button>' : '<span class="text-muted">Hiện hành</span>') +
-              '</td>' +
-            '</tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-        '</div>';
+        '<div id="train-error-slot"></div>' +
+        '<div id="train-content-slot"><div class="skeleton-block">Đang tải danh sách phiên bản mô hình từ hệ thống...</div></div>';
 
-      document.querySelectorAll('.activate-model-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var id = Number(btn.getAttribute('data-id'));
-          D.activateModelVersion(id);
-          App.showToast('Đã kích hoạt phiên bản mô hình #' + id + '.', 'success');
-          renderMain();
-        });
-      });
+      document.getElementById('train-cancel-btn').addEventListener('click', HuyTrain);
 
-      document.getElementById('train-start-btn').addEventListener('click', function () {
-        App.showConfirm({
-          title: 'Xác nhận huấn luyện mô hình AI',
-          message: 'Hệ thống sẽ trích xuất dữ liệu bán hàng và tồn kho mới nhất để huấn luyện lại mô hình. Quá trình mất vài giây.',
-          confirmText: 'Bắt đầu huấn luyện',
-          onConfirm: startTrainingFlow
-        });
-      });
-
-      function startTrainingFlow() {
-        var slot = document.getElementById('train-progress-slot');
-        document.getElementById('train-start-btn').disabled = true;
-
-        slot.innerHTML =
-          '<div class="card mb-20">' +
-            '<div class="card-header"><h3 class="card-title">Tiến trình huấn luyện mô hình mới</h3><span id="train-pct-label" class="num fw-600">15%</span></div>' +
-            '<div class="progress-track"><div class="progress-fill" id="train-bar" style="width:15%;"></div></div>' +
-            '<div class="stepper-bar steps-3" style="margin-bottom:0;">' +
-              '<div class="step-node active" id="step-1"><span class="step-num">1</span><span>Tiền xử lý dữ liệu</span></div>' +
-              '<div class="step-node" id="step-2"><span class="step-num">2</span><span>Huấn luyện mô hình</span></div>' +
-              '<div class="step-node" id="step-3"><span class="step-num">3</span><span>Đánh giá chỉ số</span></div>' +
-            '</div>' +
-          '</div>';
-
-        setTimeout(function () {
-          var bar = document.getElementById('train-bar');
-          if (!bar) return;
-          bar.style.width = '55%';
-          document.getElementById('train-pct-label').textContent = '55%';
-          document.getElementById('step-1').className = 'step-node done';
-          document.getElementById('step-2').className = 'step-node active';
-        }, 600);
-
-        setTimeout(function () {
-          var bar = document.getElementById('train-bar');
-          if (!bar) return;
-          bar.style.width = '88%';
-          document.getElementById('train-pct-label').textContent = '88%';
-          document.getElementById('step-2').className = 'step-node done';
-          document.getElementById('step-3').className = 'step-node active';
-        }, 1250);
-
-        setTimeout(function () {
-          var nextVerNum = models.length + 1;
-          var candidate = {
-            version: 'v1.' + nextVerNum + '.0-hybrid-xgb',
-            trained_at: D.AS_OF_DATE + ' ' + new Date().toTimeString().slice(0, 8),
-            metrics: {
-              mae: Math.max(5.8, Math.round((active.metrics.mae - 0.7) * 10) / 10),
-              rmse: Math.max(7.9, Math.round((active.metrics.rmse - 0.9) * 10) / 10),
-              r2: Math.min(0.96, Math.round((active.metrics.r2 + 0.02) * 100) / 100),
-              mape: Math.max(5.2, Math.round((active.metrics.mape - 0.6) * 10) / 10)
-            }
-          };
-
-          slot.innerHTML =
-            '<div class="card mb-20">' +
-              '<div class="card-header">' +
-                '<div><h3 class="card-title">So sánh mô hình mới (' + App.escapeHtml(candidate.version) + ') với hiện hành</h3><div class="card-subtitle">Huấn luyện hoàn tất 100%</div></div>' +
-                '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-                  '<button type="button" class="btn btn-secondary" id="save-only-btn">Lưu nhưng không kích hoạt</button>' +
-                  '<button type="button" class="btn btn-primary" id="save-act-btn">Lưu và kích hoạt</button>' +
-                '</div>' +
-              '</div>' +
-              '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="text-right">Hiện hành (' + App.escapeHtml(active.version) + ')</th><th class="text-right">Mô hình mới (' + App.escapeHtml(candidate.version) + ')</th><th class="text-right">Cải thiện</th></tr></thead><tbody>' +
-                '<tr><td class="fw-600">MAE (thấp hơn là tốt)</td><td class="text-right num">' + active.metrics.mae + '</td><td class="text-right num fw-600 text-success">' + candidate.metrics.mae + '</td><td class="text-right num text-success">' + App.formatDecimal(candidate.metrics.mae - active.metrics.mae, 1) + '</td></tr>' +
-                '<tr><td class="fw-600">RMSE (thấp hơn là tốt)</td><td class="text-right num">' + active.metrics.rmse + '</td><td class="text-right num fw-600 text-success">' + candidate.metrics.rmse + '</td><td class="text-right num text-success">' + App.formatDecimal(candidate.metrics.rmse - active.metrics.rmse, 1) + '</td></tr>' +
-                '<tr><td class="fw-600">R² (cao hơn là tốt)</td><td class="text-right num">' + active.metrics.r2 + '</td><td class="text-right num fw-600 text-success">' + candidate.metrics.r2 + '</td><td class="text-right num text-success">+' + App.formatDecimal(candidate.metrics.r2 - active.metrics.r2, 2) + '</td></tr>' +
-                '<tr><td class="fw-600">MAPE % (thấp hơn là tốt)</td><td class="text-right num">' + active.metrics.mape + '%</td><td class="text-right num fw-600 text-success">' + candidate.metrics.mape + '%</td><td class="text-right num text-success">' + App.formatDecimal(candidate.metrics.mape - active.metrics.mape, 1) + '%</td></tr>' +
-              '</tbody></table></div>' +
-            '</div>';
-
-          document.getElementById('save-act-btn').addEventListener('click', function () {
-            D.addModelVersion(candidate, true);
-            App.showToast('Đã lưu và kích hoạt mô hình ' + candidate.version, 'success');
-            renderMain();
-          });
-          document.getElementById('save-only-btn').addEventListener('click', function () {
-            D.addModelVersion(candidate, false);
-            App.showToast('Đã lưu mô hình ' + candidate.version + ' vào kho lưu trữ.', 'success');
-            renderMain();
-          });
-        }, 1900);
+      try {
+        var res = await apiJson('/models/versions');
+        modelsCache = (res && res.versions) ? res.versions : [];
+        activeModel = (res && res.active_version) ? res.active_version : (modelsCache[0] || null);
+        selectedBaseModelId = activeModel ? activeModel.id : null;
+        HienThiVersionList();
+      } catch (err) {
+        document.getElementById('train-error-slot').innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải danh sách phiên bản mô hình.');
+        document.getElementById('train-content-slot').innerHTML = '';
       }
     }
 
-    renderMain();
+    // 17. HuyTrain() -> 18. Về lại trang chủ
+    function HuyTrain() {
+      window.location.href = 'dashboard.html';
+    }
+
+    // 2. HienThiVersionList()
+    function HienThiVersionList() {
+      var startBtn = document.getElementById('train-start-btn');
+      if (startBtn) startBtn.disabled = false;
+
+      var active = activeModel;
+      var activeMetrics = (active && active.metrics) ? active.metrics : { mae: 0, rmse: 0, r2: 0, mape: 0, samples: 0 };
+
+      document.getElementById('train-content-slot').innerHTML =
+        (active
+          ? '<div class="card mb-20">' +
+              '<div class="card-header"><h3 class="card-title">Mô hình đang kích hoạt hiện hành</h3><span class="status-tag status-success">Đang kích hoạt</span></div>' +
+              '<div class="kpi-strip" style="margin-bottom:0;">' +
+                '<div class="kpi-strip-item"><div class="kpi-label">Phiên bản</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(active.version) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(activeMetrics.algorithm || 'scikit-learn') + '</div></div>' +
+                '<div class="kpi-strip-item"><div class="kpi-label">Thời điểm huấn luyện</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(formatDateTimeDisplay(active.trained_at)) + '</div><div class="kpi-delta neutral">' + App.formatNumber(activeMetrics.samples || 0) + ' mẫu dữ liệu</div></div>' +
+                '<div class="kpi-strip-item"><div class="kpi-label">MAE / RMSE</div><div class="kpi-value" style="font-size:18px;">' + App.formatDecimal(activeMetrics.mae || 0, 2) + ' / ' + App.formatDecimal(activeMetrics.rmse || 0, 2) + '</div><div class="kpi-delta neutral">Thấp hơn là tốt</div></div>' +
+                '<div class="kpi-strip-item"><div class="kpi-label">R² / MAPE</div><div class="kpi-value" style="font-size:18px;">' + App.formatDecimal(activeMetrics.r2 || 0, 3) + ' / ' + App.formatDecimal(activeMetrics.mape || 0, 1) + '%</div><div class="kpi-delta neutral">R² gần 1.0 là tốt</div></div>' +
+              '</div>' +
+            '</div>'
+          : '<div class="card mb-20">' + App.renderEmptyState('Chưa có Model AI', 'Nhấn "Bắt đầu huấn luyện" để tạo phiên bản mô hình đầu tiên từ dữ liệu bán hàng.') + '</div>') +
+        '<div id="train-progress-slot"></div>' +
+        '<div class="card">' +
+          '<div class="card-header"><h3 class="card-title">Lịch sử các phiên bản mô hình (model_versions)</h3><span class="card-subtitle">Tick chọn 1 phiên bản làm mốc so sánh khi huấn luyện mới · Không xóa lịch sử cũ</span></div>' +
+          (modelsCache.length === 0
+            ? App.renderEmptyState('Chưa có Model AI')
+            : '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+                '<th style="width:46px;">Chọn</th><th>ID</th><th>Phiên bản</th><th>Thời điểm huấn luyện</th><th class="text-right">Số mẫu</th>' +
+                '<th class="text-right" title="Sai số tuyệt đối trung bình (đơn vị SP) — càng nhỏ càng chính xác">MAE</th>' +
+                '<th class="text-right" title="Sai số bình phương trung bình (nhạy với ngày lệch lớn) — càng nhỏ càng ổn định">RMSE</th>' +
+                '<th class="text-right" title="Độ phù hợp mô hình (tối đa 1,0) — càng gần 1,0 càng tốt">R²</th>' +
+                '<th class="text-right" title="Tỷ lệ phần trăm sai số trung bình so với thực tế — càng nhỏ càng tốt">MAPE</th>' +
+                '<th>Trạng thái</th><th class="text-right">Thao tác</th>' +
+              '</tr></thead><tbody>' +
+              modelsCache.map(function (m) {
+                var mt = m.metrics || {};
+                var isChecked = Number(selectedBaseModelId) === Number(m.id);
+                return '<tr>' +
+                  '<td><input type="radio" name="base-model-select" class="select-base-model-radio" value="' + m.id + '"' + (isChecked ? ' checked' : '') + ' aria-label="Chọn phiên bản ' + App.escapeHtml(m.version) + '"></td>' +
+                  '<td class="num">#' + m.id + '</td>' +
+                  '<td class="num fw-600">' + App.escapeHtml(m.version) + '</td>' +
+                  '<td class="num">' + App.escapeHtml(formatDateTimeDisplay(m.trained_at)) + '</td>' +
+                  '<td class="text-right num">' + App.formatNumber(mt.samples || 0) + '</td>' +
+                  '<td class="text-right num">' + App.formatDecimal(mt.mae || 0, 2) + '</td>' +
+                  '<td class="text-right num">' + App.formatDecimal(mt.rmse || 0, 2) + '</td>' +
+                  '<td class="text-right num fw-600">' + App.formatDecimal(mt.r2 || 0, 3) + '</td>' +
+                  '<td class="text-right num">' + App.formatDecimal(mt.mape || 0, 1) + '%</td>' +
+                  '<td>' + (m.is_active ? '<span class="status-tag status-success">Đang kích hoạt</span>' : '<span class="status-tag status-neutral">Lưu trữ</span>') + '</td>' +
+                  '<td class="text-right">' +
+                    (!m.is_active ? '<button type="button" class="btn btn-secondary btn-sm activate-model-btn" data-id="' + m.id + '">Kích hoạt</button>' : '<span class="text-muted">Hiện hành</span>') +
+                  '</td>' +
+                '</tr>';
+              }).join('') +
+              '</tbody></table></div>') +
+        '</div>' +
+        '<div class="card mt-16">' +
+          '<div class="card-header"><h3 class="card-title">Giải thích các chỉ số đánh giá mô hình</h3><span class="card-subtitle">Kèm ví dụ thực tế để dễ đọc kết quả</span></div>' +
+          '<div class="kv-grid" style="margin-bottom:0;">' +
+            '<div><div class="kv-item-label">MAE (Sai số trung bình)</div><div class="text-muted" style="font-size:13px;">Trung bình dự báo lệch bao nhiêu sản phẩm so với bán thật. <strong>Càng nhỏ càng tốt.</strong><br><em>VD: MAE = 3,5 nghĩa là mỗi ngày đoán lệch trung bình khoảng 3–4 sản phẩm.</em></div></div>' +
+            '<div><div class="kv-item-label">RMSE (Sai số phạt lệch lớn)</div><div class="text-muted" style="font-size:13px;">Giống MAE nhưng phạt nặng các ngày dự báo lệch lớn bất thường. <strong>Càng nhỏ càng ổn định.</strong><br><em>VD: Nếu có ngày lệch tới 15 SP trong khi ngày khác lệch 1 SP, RMSE sẽ tăng cao để cảnh báo.</em></div></div>' +
+            '<div><div class="kv-item-label">R² (Độ phù hợp mô hình)</div><div class="text-muted" style="font-size:13px;">Mức độ mô hình giải thích được xu hướng bán hàng (tối đa 1,0). <strong>Càng gần 1,0 càng tốt.</strong><br><em>VD: R² = 0,85 nghĩa là mô hình nắm bắt được khoảng 85% quy luật bán hàng thực tế.</em></div></div>' +
+            '<div><div class="kv-item-label">MAPE (Tỷ lệ sai số %)</div><div class="text-muted" style="font-size:13px;">Phần trăm sai lệch trung bình so với thực tế. <strong>Càng nhỏ càng tốt</strong> (dưới 20% là tốt).<br><em>VD: MAPE = 12% nghĩa là bán thật 100 SP thì máy đoán trong khoảng 88–112 SP.</em></div></div>' +
+          '</div>' +
+        '</div>';
+
+      document.querySelectorAll('.select-base-model-radio').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+          selectedBaseModelId = Number(radio.value);
+        });
+      });
+
+      document.querySelectorAll('.activate-model-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          ActivateModel(Number(btn.getAttribute('data-id')));
+        });
+      });
+
+      var freshStartBtn = document.getElementById('train-start-btn');
+      if (freshStartBtn) {
+        freshStartBtn.onclick = function () {
+          var chosen = modelsCache.find(function (x) { return Number(x.id) === Number(selectedBaseModelId); });
+          var baseText = chosen ? (' Dựa trên phiên bản mốc đã chọn: ' + chosen.version + '.') : '';
+          App.showConfirm({
+            title: 'Xác nhận huấn luyện mô hình AI',
+            message: 'Hệ thống sẽ trích xuất dữ liệu bán hàng mới nhất từ MySQL và chạy Python (pandas + scikit-learn) để huấn luyện mô hình RandomForestRegressor mới.' + baseText,
+            confirmText: 'Bắt đầu huấn luyện',
+            onConfirm: HuanLuyenModel
+          });
+        };
+      }
+    }
+
+    // 12. ActivateModel() -> 13. ChayModel()
+    function ActivateModel(id) {
+      App.showConfirm({
+        title: 'Xác nhận kích hoạt phiên bản mô hình',
+        message: 'Áp dụng phiên bản #' + id + ' làm mô hình hiện hành? Các phiên bản cũ vẫn được giữ nguyên trong lịch sử.',
+        confirmText: 'Kích hoạt',
+        onConfirm: async function () {
+          try {
+            var r = await apiJson('/models/versions/' + id + '/activate', { method: 'PATCH' });
+            App.showToast((r && r.message) ? r.message : 'Đã áp dụng model thành công.', 'success');
+            await RetrainModel();
+          } catch (err) {
+            App.showToast(err.message || 'Không thể chạy model.', 'error');
+          }
+        }
+      });
+    }
+
+    // 7. HuanLuyenModel() -> 8. BatDauTrain() -> 9f. SaveVersion()
+    async function HuanLuyenModel() {
+      var slot = document.getElementById('train-progress-slot');
+      var errSlot = document.getElementById('train-error-slot');
+      var startBtn = document.getElementById('train-start-btn');
+      if (errSlot) errSlot.innerHTML = '';
+      if (startBtn) startBtn.disabled = true;
+
+      slot.innerHTML =
+        '<div class="card mb-20">' +
+          '<div class="card-header"><h3 class="card-title">Đang huấn luyện mô hình mới (Python scikit-learn)</h3><span id="train-pct-label" class="num fw-600">25%</span></div>' +
+          '<div class="progress-track"><div class="progress-fill" id="train-bar" style="width:25%;"></div></div>' +
+          '<div class="stepper-bar steps-3" style="margin-bottom:0;">' +
+            '<div class="step-node active" id="step-1"><span class="step-num">1</span><span>Trích xuất dữ liệu MySQL</span></div>' +
+            '<div class="step-node" id="step-2"><span class="step-num">2</span><span>Huấn luyện RandomForest</span></div>' +
+            '<div class="step-node" id="step-3"><span class="step-num">3</span><span>Đánh giá tập Test (20%)</span></div>' +
+          '</div>' +
+        '</div>';
+
+      var t1 = setTimeout(function () {
+        var bar = document.getElementById('train-bar');
+        if (!bar) return;
+        bar.style.width = '60%';
+        document.getElementById('train-pct-label').textContent = '60%';
+        document.getElementById('step-1').className = 'step-node done';
+        document.getElementById('step-2').className = 'step-node active';
+      }, 350);
+
+      try {
+        var res = await apiJson('/models/retraining-jobs', {
+          method: 'POST',
+          body: JSON.stringify({ base_model_id: selectedBaseModelId || (activeModel ? activeModel.id : null) })
+        });
+        clearTimeout(t1);
+
+        var candidate = res.candidate;
+        var curr = res.current_active || activeModel;
+        var cm = (curr && curr.metrics) ? curr.metrics : { mae: 0, rmse: 0, r2: 0, mape: 0 };
+        var nm = candidate.metrics || { mae: 0, rmse: 0, r2: 0, mape: 0, samples: 0 };
+
+        function diffCell(newVal, oldVal, lowerIsBetter, decimals, suffix) {
+          if (!curr) return '<td class="text-right num text-muted">—</td>';
+          var diff = Number(newVal) - Number(oldVal);
+          var isBetter = lowerIsBetter ? (diff <= 0) : (diff >= 0);
+          var cls = isBetter ? 'text-success' : 'text-danger';
+          return '<td class="text-right num ' + cls + '">' + (diff >= 0 ? '+' : '') + App.formatDecimal(diff, decimals) + (suffix || '') + '</td>';
+        }
+
+        slot.innerHTML =
+          '<div class="card mb-20">' +
+            '<div class="card-header">' +
+              '<div><h3 class="card-title">So sánh mô hình mới (' + App.escapeHtml(candidate.version) + ') với hiện hành</h3><div class="card-subtitle">Đã train xong · ' + App.formatNumber(nm.samples || 0) + ' mẫu (Train: ' + (nm.train_samples || '—') + ' / Test: ' + (nm.test_samples || '—') + ')</div></div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-secondary" id="save-only-btn">Lưu nhưng không kích hoạt</button>' +
+                '<button type="button" class="btn btn-primary" id="save-act-btn">Lưu và kích hoạt</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="text-right">Hiện hành (' + App.escapeHtml(curr ? curr.version : 'Chưa có') + ')</th><th class="text-right">Mô hình mới (' + App.escapeHtml(candidate.version) + ')</th><th class="text-right">Chênh lệch</th></tr></thead><tbody>' +
+              '<tr><td class="fw-600">MAE (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.mae, 2) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.mae, 2) + '</td>' + diffCell(nm.mae, cm.mae, true, 2, '') + '</tr>' +
+              '<tr><td class="fw-600">RMSE (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.rmse, 2) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.rmse, 2) + '</td>' + diffCell(nm.rmse, cm.rmse, true, 2, '') + '</tr>' +
+              '<tr><td class="fw-600">R² (cao hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.r2, 3) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.r2, 3) + '</td>' + diffCell(nm.r2, cm.r2, false, 3, '') + '</tr>' +
+              '<tr><td class="fw-600">MAPE % (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.mape, 1) + '%' : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.mape, 1) + '%</td>' + diffCell(nm.mape, cm.mape, true, 1, '%') + '</tr>' +
+            '</tbody></table></div>' +
+          '</div>';
+
+        async function SaveVersion(activateFlag) {
+          var b1 = document.getElementById('save-act-btn');
+          var b2 = document.getElementById('save-only-btn');
+          if (b1) b1.disabled = true;
+          if (b2) b2.disabled = true;
+          try {
+            var saveRes = await apiJson('/models/versions', {
+              method: 'POST',
+              body: JSON.stringify({
+                version: candidate.version,
+                trained_at: candidate.trained_at,
+                metrics: candidate.metrics,
+                activate: activateFlag
+              })
+            });
+            App.showToast((saveRes && saveRes.message) ? saveRes.message : 'Đã train xong và lưu phiên bản mô hình.', 'success');
+            await RetrainModel();
+          } catch (saveErr) {
+            App.showToast(saveErr.message || 'Không thể lưu phiên bản mô hình.', 'error');
+            if (b1) b1.disabled = false;
+            if (b2) b2.disabled = false;
+          }
+        }
+
+        document.getElementById('save-act-btn').addEventListener('click', function () { SaveVersion(true); });
+        document.getElementById('save-only-btn').addEventListener('click', function () { SaveVersion(false); });
+      } catch (err) {
+        clearTimeout(t1);
+        slot.innerHTML = '';
+        if (errSlot) errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Train thất bại.');
+      } finally {
+        if (startBtn) startBtn.disabled = false;
+      }
+    }
+
+    RetrainModel();
   }
 
   // =========================================================================
