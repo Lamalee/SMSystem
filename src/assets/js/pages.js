@@ -63,7 +63,7 @@
   async function openProductStockDrawer(productId, branchIdOrNull, isChain, onSettingsSaved) {
     App.openDrawer({
       title: 'Đang tải chi tiết lô hàng...',
-      subtitle: 'Đồng bộ từ cơ sở dữ liệu MySQL',
+      subtitle: 'Chi tiết lô hàng hiện có',
       bodyHtml: '<div class="skeleton-block">Đang tải thông tin tồn kho theo lô...</div>'
     });
 
@@ -224,7 +224,7 @@
     } catch (err) {
       App.openDrawer({
         title: 'Lỗi kết nối',
-        bodyHtml: App.renderAlertBanner('error', 'Không thể kết nối máy chủ Backend để tải chi tiết lô hàng.')
+        bodyHtml: App.renderAlertBanner('error', 'Không thể kết nối hệ thống để tải chi tiết lô hàng. Vui lòng thử lại.')
       });
     }
   }
@@ -265,7 +265,7 @@
       '<div class="page-intro">' +
         '<div>' +
           '<h2>' + (isChain ? 'Tổng quan vận hành toàn chuỗi' : 'Tổng quan ' + App.escapeHtml(ctx.user.branch_name || App.getBranchName(ctx.user.branch_id))) + '</h2>' +
-          '<p>Số liệu tổng hợp trực tiếp từ cơ sở dữ liệu bán hàng và tồn kho theo lô (tính đến ' + App.formatDate(today) + ').</p>' +
+          '<p>Tổng hợp số liệu bán hàng và tồn kho theo lô (tính đến ' + App.formatDate(today) + ').</p>' +
         '</div>' +
         '<div class="segmented" id="dash-quick-range">' +
           '<button type="button" data-days="7">7 ngày</button>' +
@@ -760,7 +760,7 @@
       var categoryId = catEl.value ? Number(catEl.value) : null;
       var productId = prodEl.value ? Number(prodEl.value) : null;
 
-      bodySlot.innerHTML = '<div class="skeleton-block">Đang tổng hợp số liệu từ máy chủ...</div>';
+      bodySlot.innerHTML = '<div class="skeleton-block">Đang tổng hợp số liệu...</div>';
 
       try {
         var params = new URLSearchParams({ from: fromDate, to: toDate });
@@ -857,7 +857,7 @@
       '<div class="page-intro">' +
         '<div>' +
           '<h2>' + (isChain ? 'Cảnh báo tồn kho toàn chuỗi' : 'Cảnh báo tồn kho chi nhánh') + '</h2>' +
-          '<p>Dữ liệu đồng bộ trực tiếp từ MySQL theo ngưỡng tồn tối thiểu và số ngày cận hạn đã thiết lập cho từng sản phẩm.</p>' +
+          '<p>Theo dõi các mặt hàng dưới ngưỡng tồn tối thiểu và lô hàng sắp hết hạn đã thiết lập cho từng sản phẩm.</p>' +
         '</div>' +
       '</div>' +
       '<div class="kpi-grid" id="alerts-kpi-grid"></div>' +
@@ -873,7 +873,7 @@
           '</select>' +
         '</div>' +
       '</div>' +
-      '<div class="card" id="alerts-card-slot"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải dữ liệu cảnh báo từ máy chủ...</div></div>';
+      '<div class="card" id="alerts-card-slot"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải danh sách cảnh báo...</div></div>';
 
     var searchEl = document.getElementById('alert-search');
     var sevEl = document.getElementById('alert-severity-filter');
@@ -1153,7 +1153,7 @@
 
         drawAlerts();
       } catch (e) {
-        document.getElementById('alerts-card-slot').innerHTML = App.renderAlertBanner('error', 'Không thể kết nối máy chủ Backend để tải cảnh báo tồn kho.');
+        document.getElementById('alerts-card-slot').innerHTML = App.renderAlertBanner('error', 'Không thể tải danh sách cảnh báo tồn kho. Vui lòng thử lại.');
       }
     }
 
@@ -1178,7 +1178,7 @@
       '<div class="page-intro">' +
         '<div>' +
           '<h2>' + (isChain ? 'Tồn kho toàn chuỗi' : 'Theo dõi tồn kho chi nhánh') + '</h2>' +
-          '<p>Dữ liệu tồn kho thực tế từ MySQL. Chọn một sản phẩm để xem chi tiết từng lô và tùy chỉnh ngưỡng cảnh báo.</p>' +
+          '<p>Theo dõi số lượng tồn kho hiện tại. Chọn một sản phẩm để xem chi tiết từng lô và tùy chỉnh ngưỡng cảnh báo.</p>' +
         '</div>' +
         (isChain
           ? '<div class="segmented" id="inv-mode-toggle">' +
@@ -1201,7 +1201,7 @@
           '</select>' +
         '</div>' +
       '</div>' +
-      '<div id="inv-body"><div class="card"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải dữ liệu tồn kho từ MySQL...</div></div></div>';
+      '<div id="inv-body"><div class="card"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải dữ liệu tồn kho...</div></div></div>';
 
     var searchEl = document.getElementById('inv-search');
     var catEl = document.getElementById('inv-cat');
@@ -1313,7 +1313,7 @@
           '<div class="kpi-card" style="border-top:3px solid ' + (lowCount > 0 ? 'var(--danger)' : 'var(--success)') + ';"><div class="kpi-label">Sản phẩm dưới định mức</div><div class="kpi-value ' + (lowCount > 0 ? 'text-danger' : '') + '">' + lowCount + '</div><div class="kpi-delta ' + (lowCount > 0 ? 'down' : 'up') + '">Bấm từng dòng để xem lô &amp; cài ngưỡng</div></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Danh sách tồn kho theo sản phẩm</h3><span class="card-subtitle">Dữ liệu thật từ MySQL · Bấm dòng bất kỳ để mở Drawer chi tiết từng lô</span></div>' +
+          '<div class="card-header"><h3 class="card-title">Danh sách tồn kho theo sản phẩm</h3><span class="card-subtitle">Bấm dòng bất kỳ để xem chi tiết từng lô</span></div>' +
           '<div class="table-responsive"><table class="data-table"><thead>' + headHtml + '</thead><tbody>' + rowsHtml + '</tbody></table></div>' +
           App.renderPagination(paged, 'inv-list') +
         '</div>';
@@ -1368,7 +1368,7 @@
 
         drawInventory();
       } catch (e) {
-        document.getElementById('inv-body').innerHTML = App.renderAlertBanner('error', 'Không thể kết nối máy chủ Backend để tải dữ liệu tồn kho.');
+        document.getElementById('inv-body').innerHTML = App.renderAlertBanner('error', 'Không thể tải dữ liệu tồn kho. Vui lòng thử lại.');
       }
     }
 
@@ -1452,7 +1452,7 @@
       } else if (state.step === 2) {
         stageHtml =
           '<div class="card">' +
-            '<div class="skeleton-block">Đang gửi tệp lên máy chủ để kiểm tra cấu trúc và tính hợp lệ của từng dòng...</div>' +
+            '<div class="skeleton-block">Đang kiểm tra cấu trúc và tính hợp lệ của tệp dữ liệu...</div>' +
           '</div>';
       } else if (state.step === 4 && state.validationResult) {
         var res = state.validationResult;
@@ -1461,7 +1461,7 @@
 
         var bannerHtml = hasErrors
           ? App.renderAlertBanner('error', 'Tệp có ' + res.error_rows.length + ' lỗi dữ liệu. Hệ thống không cho phép import một phần — vui lòng sửa lỗi trong file CSV rồi bấm "Chọn lại tệp".')
-          : App.renderAlertBanner('success', 'Tất cả ' + res.valid_rows_count + ' dòng đều hợp lệ! Bấm "Xác nhận import" để lưu vào cơ sở dữ liệu.');
+          : App.renderAlertBanner('success', 'Tất cả ' + res.valid_rows_count + ' dòng đều hợp lệ! Bấm "Xác nhận import" để lưu vào hệ thống.');
 
         var tabBar =
           '<div class="tabs-bar">' +
@@ -1532,7 +1532,7 @@
         stageHtml =
           '<div class="card">' +
             '<div class="alert-banner success mb-16">' +
-              '<div><strong>Import hoàn tất!</strong> ' + App.escapeHtml(rec.message || ('Đã ghi nhận ' + rec.valid_rows + ' dòng hợp lệ vào cơ sở dữ liệu.')) + '</div>' +
+              '<div><strong>Import hoàn tất!</strong> ' + App.escapeHtml(rec.message || ('Đã ghi nhận ' + rec.valid_rows + ' dòng hợp lệ vào hệ thống.')) + '</div>' +
             '</div>' +
             '<div class="kv-grid">' +
               '<div><div class="kv-item-label">Mã đợt import</div><div class="kv-item-value num">#' + App.escapeHtml(rec.import_id) + '</div></div>' +
@@ -1554,7 +1554,7 @@
         '<div class="page-intro">' +
           '<div>' +
             '<h2>' + (isStorage ? 'Import dữ liệu nhập hàng (STORAGE)' : 'Import dữ liệu bán hàng (SALES)') + '</h2>' +
-            '<p>Áp dụng cho ' + App.escapeHtml(branchDisplay) + '. Tệp phải đạt 100% hợp lệ trước khi ghi nhận vào cơ sở dữ liệu.</p>' +
+            '<p>Áp dụng cho ' + App.escapeHtml(branchDisplay) + '. Tệp phải đạt 100% hợp lệ trước khi lưu vào hệ thống.</p>' +
           '</div>' +
           '<a href="import-history.html" class="btn btn-secondary">Lịch sử import</a>' +
         '</div>' +
@@ -1651,7 +1651,7 @@
             state.step = 4;
             render();
           } catch (err) {
-            state.step1Error = 'Không thể kết nối đến máy chủ Backend (' + App.API_BASE_URL + '). Vui lòng kiểm tra server Laravel.';
+            state.step1Error = 'Không thể kết nối đến hệ thống để kiểm tra tệp. Vui lòng thử lại sau.';
             state.step = 1;
             render();
           }
@@ -1785,7 +1785,7 @@
         '<button type="button" class="btn btn-primary" id="hist-apply-btn">Lọc</button>' +
       '</div>' +
       '<div id="hist-error-slot"></div>' +
-      '<div class="card" id="hist-table-slot"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải lịch sử import từ cơ sở dữ liệu...</div></div>';
+      '<div class="card" id="hist-table-slot"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải lịch sử import...</div></div>';
 
     document.getElementById('hist-apply-btn').addEventListener('click', function () { state.page = 1; drawHistory(); });
     document.getElementById('hist-search').addEventListener('input', function () { state.page = 1; drawHistory(); });
@@ -1862,7 +1862,7 @@
       state.page = paged.page;
 
       slot.innerHTML =
-        '<div class="card-header"><h3 class="card-title">Danh sách các lượt import (' + list.length + ')</h3><span class="card-subtitle">Dữ liệu đồng bộ trực tiếp từ MySQL · Bấm dòng để xem chi tiết</span></div>' +
+        '<div class="card-header"><h3 class="card-title">Danh sách các lượt import (' + list.length + ')</h3><span class="card-subtitle">Bấm dòng để xem chi tiết</span></div>' +
         '<div class="table-responsive"><table class="data-table"><thead><tr>' +
           '<th>Thời điểm</th><th>Tên file</th><th>Loại</th><th>Ngày chốt</th>' +
           '<th class="text-right">Tổng</th><th class="text-right">Hợp lệ</th><th class="text-right">Lỗi</th><th class="text-right">Trùng</th><th>Trạng thái</th><th class="text-right">Chi tiết</th>' +
@@ -1914,7 +1914,7 @@
           state.items = [];
         }
       } catch (e) {
-        document.getElementById('hist-error-slot').innerHTML = App.renderAlertBanner('error', 'Không thể tải lịch sử import từ máy chủ Backend.');
+        document.getElementById('hist-error-slot').innerHTML = App.renderAlertBanner('error', 'Không thể tải lịch sử import. Vui lòng thử lại.');
         state.items = [];
       }
       state.loading = false;
@@ -2149,7 +2149,7 @@
       App.openDrawer({
         title: 'Căn cứ đề xuất nhập hàng',
         subtitle: 'Đang tải kết quả dự báo & lô tồn kho...',
-        bodyHtml: '<div class="skeleton-block">Đang truy xuất căn cứ dự báo từ cơ sở dữ liệu...</div>',
+        bodyHtml: '<div class="skeleton-block">Đang tải căn cứ dự báo...</div>',
         footerHtml: '<button type="button" class="btn btn-secondary" id="bp-drawer-close">Đóng</button>',
         onMount: function () {
           document.getElementById('bp-drawer-close').addEventListener('click', App.closeDrawer);
@@ -2273,7 +2273,7 @@
     var state = { page: 1, cachedData: null, cachedGran: 'DAY', cachedBranchId: null, branches: [], metaLoaded: false };
 
     ctx.container.innerHTML =
-      '<div class="page-intro"><div><h2>Báo cáo doanh thu chuỗi cửa hàng</h2><p>Theo dõi doanh thu, sản lượng và lợi nhuận gộp theo ngày, tháng, quý hoặc năm trực tiếp từ cơ sở dữ liệu.</p></div></div>' +
+      '<div class="page-intro"><div><h2>Báo cáo doanh thu chuỗi cửa hàng</h2><p>Theo dõi doanh thu, sản lượng và lợi nhuận gộp theo ngày, tháng, quý hoặc năm.</p></div></div>' +
       '<div class="filter-bar">' +
         '<div class="form-group"><label class="form-label" for="rev-branch">Phạm vi</label><select class="form-control" id="rev-branch"><option value="">Toàn chuỗi</option></select></div>' +
         '<div class="form-group"><label class="form-label" for="rev-gran">Chu kỳ gộp</label>' +
@@ -2424,7 +2424,7 @@
         return;
       }
       errSlot.innerHTML = '';
-      bodySlot.innerHTML = '<div class="skeleton-block">Đang tải báo cáo doanh thu từ máy chủ...</div>';
+      bodySlot.innerHTML = '<div class="skeleton-block">Đang tải báo cáo doanh thu...</div>';
 
       try {
         var params = new URLSearchParams({ from: from, to: to });
@@ -2701,7 +2701,7 @@
         '<button type="button" class="btn btn-primary" id="sp-apply">Phân tích</button>' +
       '</div>' +
       '<div id="sp-error-slot"></div>' +
-      '<div id="sp-body"><div class="skeleton-block">Đang phân tích sức bán từ cơ sở dữ liệu...</div></div>';
+      '<div id="sp-body"><div class="skeleton-block">Đang phân tích sức bán...</div></div>';
 
     document.getElementById('sp-apply').addEventListener('click', function () { state.page = 1; fetchAndDraw(); });
     document.getElementById('sp-search').addEventListener('input', function () { state.page = 1; renderFromState(); });
@@ -2795,7 +2795,7 @@
         return;
       }
       errSlot.innerHTML = '';
-      body.innerHTML = '<div class="skeleton-block">Đang phân tích sức bán từ máy chủ...</div>';
+      body.innerHTML = '<div class="skeleton-block">Đang phân tích sức bán...</div>';
 
       var bId = document.getElementById('sp-branch').value ? Number(document.getElementById('sp-branch').value) : null;
       var cId = document.getElementById('sp-cat').value ? Number(document.getElementById('sp-cat').value) : null;
@@ -2838,7 +2838,7 @@
     var today = getTodayIso();
 
     ctx.container.innerHTML =
-      '<div class="page-intro"><div><h2>So sánh hiệu quả giữa các chi nhánh</h2><p>Chọn từ hai chi nhánh trở lên để đối chiếu doanh thu, sản lượng và lợi nhuận gộp trực tiếp từ cơ sở dữ liệu.</p></div></div>' +
+      '<div class="page-intro"><div><h2>So sánh hiệu quả giữa các chi nhánh</h2><p>Chọn từ hai chi nhánh trở lên để đối chiếu doanh thu, sản lượng và lợi nhuận gộp.</p></div></div>' +
       '<div class="card mb-20">' +
         '<div class="form-group"><span class="form-label">Chọn chi nhánh cần so sánh (ít nhất 2 chi nhánh)</span><div class="checkbox-list" id="cb-branch-list"><span class="text-muted">Đang tải danh sách chi nhánh...</span></div></div>' +
         '<div class="filter-bar" style="padding:0;border:none;margin:10px 0 0 0;">' +
@@ -3017,7 +3017,7 @@
     var today = getTodayIso();
 
     ctx.container.innerHTML =
-      '<div class="page-intro"><div><h2>So sánh kết quả kinh doanh giữa hai giai đoạn</h2><p>Đo lường biến động tuyệt đối và phần trăm tăng trưởng giữa Giai đoạn A và Giai đoạn B từ cơ sở dữ liệu.</p></div></div>' +
+      '<div class="page-intro"><div><h2>So sánh kết quả kinh doanh giữa hai giai đoạn</h2><p>Đo lường biến động tuyệt đối và phần trăm tăng trưởng giữa Giai đoạn A và Giai đoạn B.</p></div></div>' +
       '<div class="filter-bar">' +
         '<div class="form-group"><label class="form-label" for="cp-branch">Phạm vi</label><select class="form-control" id="cp-branch"><option value="">Toàn chuỗi</option></select></div>' +
         '<div class="form-group"><label class="form-label" for="cp-a-from">Giai đoạn A - Từ</label><input type="date" class="form-control" id="cp-a-from" value="' + shiftIsoDate(today, -59) + '"></div>' +
@@ -3170,13 +3170,13 @@
     async function DuBaoTieuThu() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Dự báo nhu cầu tiêu thụ (AI)</h2><p>Khởi chạy dự báo sản lượng theo ngày, tuần hoặc tháng bằng mô hình Python (pandas + scikit-learn) đang kích hoạt.</p></div>' +
+          '<div><h2>Dự báo nhu cầu tiêu thụ (AI)</h2><p>Khởi chạy dự báo sản lượng theo ngày, tuần hoặc tháng dựa trên dữ liệu bán hàng lịch sử và mô hình AI đang kích hoạt.</p></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
             '<button type="button" class="btn btn-secondary" id="fc-cancel-btn">Huỷ</button>' +
             '<a href="forecast-history.html" class="btn btn-secondary">Lịch sử dự báo</a>' +
           '</div>' +
         '</div>' +
-        '<div id="fc-main-slot"><div class="skeleton-block">Đang tải cấu hình mô hình AI và danh mục từ máy chủ...</div></div>';
+        '<div id="fc-main-slot"><div class="skeleton-block">Đang tải cấu hình dự báo...</div></div>';
 
       document.getElementById('fc-cancel-btn').addEventListener('click', HuyXemDuBao);
 
@@ -3209,7 +3209,7 @@
 
       var modelBannerHtml = activeModel && activeModel.has_artifact
         ? '<div class="alert-banner info mb-16"><div><strong>Mô hình hiện hành:</strong><br><span class="num">' + App.escapeHtml(activeModel.version) + '</span> · R² = ' + App.formatDecimal((activeModel.metrics && activeModel.metrics.r2) || 0, 3) + '</div></div>'
-        : '<div class="alert-banner error mb-16"><div>Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào <a href="model-training.html" style="font-weight:600;text-decoration:underline;">Huấn luyện mô hình (UC-26)</a> trước.</div></div>';
+        : '<div class="alert-banner error mb-16"><div>Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào <a href="model-training.html" style="font-weight:600;text-decoration:underline;">Huấn luyện mô hình AI</a> trước.</div></div>';
 
       document.getElementById('fc-main-slot').innerHTML =
         '<div class="grid-config-main">' +
@@ -3290,7 +3290,7 @@
           '<div class="chart-box"><canvas id="fc-chart"></canvas></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng chi tiết dự báo (forecast_details)</h3><span class="card-subtitle">Đã lưu vào cơ sở dữ liệu MySQL</span></div>' +
+          '<div class="card-header"><h3 class="card-title">Bảng chi tiết dự báo</h3><span class="card-subtitle">Đã lưu vào lịch sử dự báo</span></div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày / Kỳ bắt đầu</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
           paged.rows.map(function (d) {
             return '<tr>' +
@@ -3368,7 +3368,7 @@
 
       runBtn.disabled = true;
       runBtn.textContent = 'Đang chạy dự báo AI...';
-      resSlot.innerHTML = '<div class="card"><div class="skeleton-block">Đang gọi Python (scikit-learn) nạp mô hình và tính toán dự báo...</div></div>';
+      resSlot.innerHTML = '<div class="card"><div class="skeleton-block">Đang phân tích dữ liệu và tính toán dự báo nhu cầu...</div></div>';
 
       try {
         var res = await apiJson('/forecasts', {
@@ -3443,7 +3443,7 @@
 
       document.getElementById('cr-main-slot').innerHTML =
         (!hasModel
-          ? App.renderAlertBanner('error', 'Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào Huấn luyện mô hình (UC-26) trước.')
+          ? App.renderAlertBanner('error', 'Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào Huấn luyện mô hình AI trước.')
           : '') +
         '<div class="filter-bar">' +
           '<div class="form-group"><label class="form-label" for="cr-branch">Chi nhánh</label><select class="form-control" id="cr-branch">' + branchOpts + '</select></div>' +
@@ -3649,7 +3649,7 @@
             '<a href="forecast-history.html" class="btn btn-secondary">Về lịch sử dự báo</a>' +
           '</div>' +
         '</div>' +
-        '<div id="fcc-main-slot"><div class="skeleton-block">Đang tải danh sách bản dự báo đã lưu từ máy chủ...</div></div>';
+        '<div id="fcc-main-slot"><div class="skeleton-block">Đang tải danh sách bản dự báo...</div></div>';
 
       document.getElementById('fcc-cancel-btn').addEventListener('click', CancelKiemChung);
 
@@ -3719,7 +3719,7 @@
       if (!state.forecasts.length) {
         App.destroyChart('fcc-chart');
         sel.innerHTML = '<option value="">— Không có bản dự báo nào —</option>';
-        body.innerHTML = '<div class="card">' + App.renderEmptyState('Không có bản dự báo nào để so sánh', 'Hãy tạo một bản dự báo trong UC-22 hoặc nới lỏng điều kiện lọc.') + '</div>';
+        body.innerHTML = '<div class="card">' + App.renderEmptyState('Không có bản dự báo nào để so sánh', 'Hãy tạo một bản dự báo mới ở mục Dự báo nhu cầu hoặc nới lỏng điều kiện lọc.') + '</div>';
         return;
       }
 
@@ -3828,7 +3828,7 @@
         ? 'Rất chính xác — tin cậy để lập kế hoạch nhập hàng'
         : ((r2Val >= 0.65 && (mapeVal === null || mapeVal <= 22))
           ? 'Khá chính xác — có thể tham khảo nhập hàng'
-          : 'Độ lệch còn cao — nên huấn luyện lại mô hình (UC-26)');
+          : 'Độ lệch còn cao — nên huấn luyện lại mô hình AI');
 
       var biasDesc = Math.abs(totalDiffPct) <= 5
         ? 'Dự báo bám rất sát tổng nhu cầu bán ra thực tế (chênh lệch chỉ ' + (totalDiff >= 0 ? '+' : '') + App.formatDecimal(totalDiffPct, 1) + '%).'
@@ -3944,13 +3944,13 @@
     async function LichSuDuBao() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Lịch sử dự báo nhu cầu</h2><p>Danh sách các lần chạy dự báo AI đã lưu trong cơ sở dữ liệu và liên kết đối chiếu với số liệu bán hàng thực tế.</p></div>' +
+          '<div><h2>Lịch sử dự báo nhu cầu</h2><p>Danh sách các lần chạy dự báo AI đã lưu và liên kết đối chiếu với số liệu bán hàng thực tế.</p></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
             '<button type="button" class="btn btn-secondary" id="fh-cancel-btn">Huỷ</button>' +
             '<a href="forecast.html" class="btn btn-primary">Tạo dự báo mới</a>' +
           '</div>' +
         '</div>' +
-        '<div id="fh-main-slot"><div class="skeleton-block">Đang tải danh sách lịch sử dự báo từ máy chủ...</div></div>';
+        '<div id="fh-main-slot"><div class="skeleton-block">Đang tải danh sách lịch sử dự báo...</div></div>';
 
       document.getElementById('fh-cancel-btn').addEventListener('click', HuyXemLSDuBao);
 
@@ -4060,7 +4060,7 @@
 
         if (rows.length === 0) {
           var emptyTitle = useFilter ? 'Không có bản dự báo nào phù hợp bộ lọc' : 'Chưa có bản dự báo nào được lưu';
-          var emptySub = useFilter ? 'Hãy điều chỉnh bộ lọc hoặc nhấn Đặt lại để xem toàn bộ lịch sử.' : 'Hãy vào trang Dự báo nhu cầu tiêu thụ (UC-22) để chạy dự báo đầu tiên.';
+          var emptySub = useFilter ? 'Hãy điều chỉnh bộ lọc hoặc nhấn Đặt lại để xem toàn bộ lịch sử.' : 'Hãy vào trang Dự báo nhu cầu tiêu thụ để chạy dự báo đầu tiên.';
           slot.innerHTML = App.renderEmptyState(emptyTitle, emptySub);
           return;
         }
@@ -4119,7 +4119,7 @@
     async function DuBaoCuthe(forecastId) {
       App.openDrawer({
         title: 'Bản dự báo #' + forecastId,
-        subtitle: 'Đang tải chi tiết từ cơ sở dữ liệu...',
+        subtitle: 'Đang tải thông tin chi tiết...',
         bodyHtml: '<div class="skeleton-block">Đang truy xuất chi tiết bản dự báo...</div>',
         footerHtml: '<button type="button" class="btn btn-secondary" id="fh-drawer-close">Đóng</button>',
         onMount: function () {
@@ -4192,7 +4192,7 @@
     async function RetrainModel() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Huấn luyện lại mô hình AI</h2><p>Đào tạo phiên bản mô hình mới bằng Python (pandas + scikit-learn) trên dữ liệu bán hàng thực tế và kiểm định chỉ số trước khi kích hoạt.</p></div>' +
+          '<div><h2>Huấn luyện lại mô hình AI</h2><p>Đào tạo phiên bản mô hình dự báo mới trên dữ liệu bán hàng thực tế và kiểm định độ chính xác trước khi kích hoạt.</p></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
             '<button type="button" class="btn btn-secondary" id="train-cancel-btn">Huỷ</button>' +
             '<button type="button" class="btn btn-primary" id="train-start-btn" disabled>Bắt đầu huấn luyện</button>' +
@@ -4303,7 +4303,7 @@
           var baseText = chosen ? (' Dựa trên phiên bản mốc đã chọn: ' + chosen.version + '.') : '';
           App.showConfirm({
             title: 'Xác nhận huấn luyện mô hình AI',
-            message: 'Hệ thống sẽ trích xuất dữ liệu bán hàng mới nhất từ MySQL và chạy Python (pandas + scikit-learn) để huấn luyện mô hình RandomForestRegressor mới.' + baseText,
+            message: 'Hệ thống sẽ tổng hợp dữ liệu bán hàng mới nhất để huấn luyện phiên bản mô hình dự báo AI mới.' + baseText,
             confirmText: 'Bắt đầu huấn luyện',
             onConfirm: HuanLuyenModel
           });
@@ -4339,12 +4339,12 @@
 
       slot.innerHTML =
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Đang huấn luyện mô hình mới (Python scikit-learn)</h3><span id="train-pct-label" class="num fw-600">25%</span></div>' +
+          '<div class="card-header"><h3 class="card-title">Đang huấn luyện phiên bản mô hình mới</h3><span id="train-pct-label" class="num fw-600">25%</span></div>' +
           '<div class="progress-track"><div class="progress-fill" id="train-bar" style="width:25%;"></div></div>' +
           '<div class="stepper-bar steps-3" style="margin-bottom:0;">' +
-            '<div class="step-node active" id="step-1"><span class="step-num">1</span><span>Trích xuất dữ liệu MySQL</span></div>' +
-            '<div class="step-node" id="step-2"><span class="step-num">2</span><span>Huấn luyện RandomForest</span></div>' +
-            '<div class="step-node" id="step-3"><span class="step-num">3</span><span>Đánh giá tập Test (20%)</span></div>' +
+            '<div class="step-node active" id="step-1"><span class="step-num">1</span><span>Tổng hợp dữ liệu bán hàng</span></div>' +
+            '<div class="step-node" id="step-2"><span class="step-num">2</span><span>Huấn luyện mô hình AI</span></div>' +
+            '<div class="step-node" id="step-3"><span class="step-num">3</span><span>Kiểm định độ chính xác</span></div>' +
           '</div>' +
         '</div>';
 
@@ -4439,7 +4439,7 @@
   // =========================================================================
   function renderChainUsersPage(ctx) {
     var state = { page: 1, search: '', branchId: '', status: '' };
-    var branchesList = D.branches || [];
+    var branchesList = [];
     var ownersList = [];
 
     // Helper gọi API có gắn Bearer Token
@@ -4481,7 +4481,7 @@
           '<select class="form-control" id="usr-status"><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select>' +
         '</div>' +
       '</div>' +
-      '<div class="card" id="users-table-slot"><div style="padding: 32px; text-align: center; color: var(--text-muted);">Đang tải dữ liệu từ máy chủ...</div></div>';
+      '<div class="card" id="users-table-slot"><div style="padding: 32px; text-align: center; color: var(--text-muted);">Đang tải danh sách tài khoản...</div></div>';
 
     document.getElementById('branch-create-btn').addEventListener('click', function () {
       openBranchFormModal();
@@ -4518,7 +4518,7 @@
           }
         }
       } catch (e) {
-        // Fallback sang mock data nếu API branches lỗi
+        App.showToast('Không thể tải danh sách chi nhánh từ máy chủ.', 'error');
       }
 
       await fetchUsers();
@@ -4530,11 +4530,14 @@
         if (uRes && uRes.data) {
           ownersList = uRes.data.data || uRes.data;
         }
+        drawUsers();
       } catch (e) {
-        // Fallback sang mock data nếu chưa đăng nhập hoặc lỗi API
-        ownersList = D.getUsers().filter(function (u) { return u.role === 'BRANCH_OWNER'; });
+        ownersList = [];
+        var slot = document.getElementById('users-table-slot');
+        if (slot) {
+          slot.innerHTML = App.renderAlertBanner('error', (e && e.message) ? e.message : 'Không thể tải danh sách tài khoản từ máy chủ.');
+        }
       }
-      drawUsers();
     }
 
     // 2. Vẽ bảng danh sách tài khoản

@@ -237,8 +237,8 @@
         ok: false,
         code: isTimeout ? 'TIMEOUT_ERROR' : 'NETWORK_ERROR',
         message: isTimeout
-          ? 'Máy chủ Backend hoặc MySQL đang bị treo (quá 8 giây không phản hồi). Vui lòng khởi động lại MySQL trên XAMPP và chạy lại "php artisan serve --port=8000".'
-          : 'Không thể kết nối đến máy chủ Backend (http://127.0.0.1:8000). Vui lòng đảm bảo server Laravel đang chạy.'
+          ? 'Hệ thống phản hồi chậm (quá 8 giây). Vui lòng thử lại sau giây lát.'
+          : 'Không thể kết nối đến hệ thống. Vui lòng kiểm tra kết nối mạng và thử lại.'
       };
     } finally {
       if (timer) clearTimeout(timer);
