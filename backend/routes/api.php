@@ -1,13 +1,17 @@
 <?php
 
-use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BanHangController;
 use App\Http\Controllers\Api\BranchController;
+use App\Http\Controllers\Api\CanhBaoTonKhoController;
 use App\Http\Controllers\Api\ChienLuocChiNhanhController;
 use App\Http\Controllers\Api\DeXuatNhapHangController;
-use App\Http\Controllers\Api\ImportController;
+use App\Http\Controllers\Api\DoanhThuController;
 use App\Http\Controllers\Api\DuBaoAIController;
-use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\NhapHangController;
+use App\Http\Controllers\Api\PhanTichDashboardController;
+use App\Http\Controllers\Api\TonKhoChiNhanhController;
+use App\Http\Controllers\Api\TonKhoToanChuoiController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -38,57 +42,57 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/branches/{id}', [BranchController::class, 'show']);
 
     // ----------------------------------------------------------------------
-    // ĐỢT 2: Import & Lịch sử dữ liệu (UC-03, UC-04, UC-07, UC-08)
+    // ĐỢT 2: Import & Lịch sử dữ liệu (UC-03, UC-04 -> NhapHangController; UC-07, UC-08 -> BanHangController)
     // ----------------------------------------------------------------------
     Route::prefix('imports')->group(function () {
-        Route::post('/storage/preview', [ImportController::class, 'previewStorage']);
-        Route::post('/storage/confirm', [ImportController::class, 'confirmStorage']);
-        Route::post('/sales/preview', [ImportController::class, 'previewSales']);
-        Route::post('/sales/confirm', [ImportController::class, 'confirmSales']);
-        Route::get('/history', [ImportController::class, 'history']);
-        Route::get('/{id}', [ImportController::class, 'show']);
+        Route::post('/storage/preview', [NhapHangController::class, 'importNhapHang']);
+        Route::post('/storage/confirm', [NhapHangController::class, 'xacNhanImport']);
+        Route::post('/sales/preview', [BanHangController::class, 'importBanHang']);
+        Route::post('/sales/confirm', [BanHangController::class, 'xacNhanImport']);
+        Route::get('/history', [NhapHangController::class, 'layDanhSachImport']);
+        Route::get('/{id}', [NhapHangController::class, 'layChiTietImport'])->whereNumber('id');
     });
 
     // ----------------------------------------------------------------------
-    // ĐỢT 3: Tồn kho & Cảnh báo (UC-05, UC-06, UC-14, UC-15)
+    // ĐỢT 3: Tồn kho & Cảnh báo (UC-05 TonKhoChiNhanhController, UC-06 CanhBaoTonKhoController, UC-14/15 TonKhoToanChuoiController)
     // ----------------------------------------------------------------------
     Route::prefix('inventory')->group(function () {
         // Chi nhánh (UC-05, UC-06)
-        Route::get('/branch', [InventoryController::class, 'branchInventory']);
-        Route::get('/branch/alerts', [InventoryController::class, 'branchAlerts']);
-        Route::get('/products/{productId}/lots', [InventoryController::class, 'productLots']);
-        
+        Route::get('/branch', [TonKhoChiNhanhController::class, 'GetYeuCauXemTonKho']);
+        Route::get('/branch/alerts', [CanhBaoTonKhoController::class, 'GetCanhBao']);
+        Route::get('/products/{productId}/lots', [TonKhoChiNhanhController::class, 'LayChiTietLoHang']);
+
         // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu)
-        Route::patch('/settings/{productId}', [InventoryController::class, 'updateSettings']);
+        Route::patch('/settings/{productId}', [CanhBaoTonKhoController::class, 'CapNhatNguongCanhBao']);
 
         // Toàn chuỗi (UC-14, UC-15) - Chỉ dành cho Quản lý chuỗi
         Route::middleware('role:CHAIN_MANAGER')->group(function () {
-            Route::get('/chain', [InventoryController::class, 'chainInventory']);
-            Route::get('/chain/alerts', [InventoryController::class, 'chainAlerts']);
+            Route::get('/chain', [TonKhoToanChuoiController::class, 'layDuLieuTonKhoChuoi']);
+            Route::get('/chain/alerts', [TonKhoToanChuoiController::class, 'layDuLieuCBTonKhoChuoi']);
             // Xác nhận đã xử lý & xóa lô hàng cận hạn / hết hạn (Chỉ Quản lý chuỗi)
-            Route::delete('/lots/{storageId}', [InventoryController::class, 'deleteLot']);
+            Route::delete('/lots/{storageId}', [TonKhoToanChuoiController::class, 'XoaLoHetHan']);
         });
     });
 
     // ----------------------------------------------------------------------
-    // ĐỢT 4: Báo cáo Doanh thu & Hiệu suất bán hàng (UC-09, 16, 17, 18, 19, 20, 21)
+    // ĐỢT 4: Báo cáo Doanh thu & Dashboard (DoanhThuController + PhanTichDashboardController)
     // ----------------------------------------------------------------------
     Route::prefix('analytics')->group(function () {
         // Chi nhánh (UC-09)
-        Route::get('/branch/revenue', [AnalyticsController::class, 'branchRevenue']);
+        Route::get('/branch/revenue', [DoanhThuController::class, 'GetDoanhThuChiNhanh']);
 
         // Đánh giá hiệu suất bán hàng (UC-18)
-        Route::get('/performance', [AnalyticsController::class, 'salesPerformance']);
+        Route::get('/performance', [DoanhThuController::class, 'GetYeuCauPhanTichSP']);
 
         // So sánh 2 kỳ kinh doanh (UC-20)
-        Route::post('/compare-periods', [AnalyticsController::class, 'comparePeriods']);
+        Route::post('/compare-periods', [PhanTichDashboardController::class, 'soSanh']);
 
         // Toàn chuỗi (UC-16, UC-17, UC-19, UC-21) - Quản lý chuỗi
         Route::middleware('role:CHAIN_MANAGER')->group(function () {
-            Route::get('/chain/revenue', [AnalyticsController::class, 'chainRevenue']);
-            Route::get('/chain/products', [AnalyticsController::class, 'chainProductRevenue']);
-            Route::post('/chain/compare-branches', [AnalyticsController::class, 'compareBranches']);
-            Route::get('/chain/dashboard', [AnalyticsController::class, 'executiveDashboard']);
+            Route::get('/chain/revenue', [DoanhThuController::class, 'GetDoanhThuTheoChiNhanh']);
+            Route::get('/chain/products', [DoanhThuController::class, 'GetYeuCauPhanTich']);
+            Route::post('/chain/compare-branches', [DoanhThuController::class, 'GetYeuCauSoSanh']);
+            Route::get('/chain/dashboard', [PhanTichDashboardController::class, 'layDuLieuDashboard']);
         });
     });
 

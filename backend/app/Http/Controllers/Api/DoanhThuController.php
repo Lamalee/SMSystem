@@ -7,7 +7,7 @@ use App\Services\AnalyticsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class AnalyticsController extends Controller
+class DoanhThuController extends Controller
 {
     protected AnalyticsService $analyticsService;
 
@@ -17,17 +17,17 @@ class AnalyticsController extends Controller
     }
 
     /**
-     * Doanh thu chi nhánh (UC-09)
+     * UC-09: Doanh thu chi nhánh.
      * GET /api/analytics/branch/revenue
      */
-    public function branchRevenue(Request $request): JsonResponse
+    public function GetDoanhThuChiNhanh(Request $request): JsonResponse
     {
         $user = $request->user();
         $branchId = $user->role === 'BRANCH_OWNER'
             ? $user->branch_id
             : ($request->query('branch_id') ?: $user->branch_id);
 
-        if (!$branchId) {
+        if (! $branchId) {
             return response()->json(['message' => 'Vui lòng chọn chi nhánh cần xem báo cáo.'], 422);
         }
 
@@ -38,15 +38,16 @@ class AnalyticsController extends Controller
             'product_id' => $request->query('product_id'),
         ];
 
-        $data = $this->analyticsService->getBranchRevenue((int)$branchId, $filters);
+        $data = $this->analyticsService->getBranchRevenue((int) $branchId, $filters);
+
         return response()->json($data);
     }
 
     /**
-     * Doanh thu toàn chuỗi (UC-16)
+     * UC-16 — Bước 5 -> 6a -> 6c: GetDoanhThuTheoChiNhanh() — Doanh thu toàn chuỗi / từng chi nhánh.
      * GET /api/analytics/chain/revenue
      */
-    public function chainRevenue(Request $request): JsonResponse
+    public function GetDoanhThuTheoChiNhanh(Request $request): JsonResponse
     {
         $filters = [
             'from' => $request->query('from'),
@@ -57,14 +58,15 @@ class AnalyticsController extends Controller
         ];
 
         $data = $this->analyticsService->getChainRevenue($filters);
+
         return response()->json($data);
     }
 
     /**
-     * Doanh thu theo sản phẩm toàn chuỗi (UC-17)
+     * UC-17 — Bước 5 -> 6a: GetYeuCauPhanTich() — Phân tích doanh thu theo sản phẩm / nhóm hàng.
      * GET /api/analytics/chain/products
      */
-    public function chainProductRevenue(Request $request): JsonResponse
+    public function GetYeuCauPhanTich(Request $request): JsonResponse
     {
         $filters = [
             'from' => $request->query('from'),
@@ -76,14 +78,15 @@ class AnalyticsController extends Controller
         ];
 
         $data = $this->analyticsService->getChainProductRevenue($filters);
+
         return response()->json($data);
     }
 
     /**
-     * Đánh giá hiệu suất bán hàng FAST/MEDIUM/SLOW (UC-18)
+     * UC-18 — Bước 5 -> 6a: GetYeuCauPhanTichSP() — Phân tích sản phẩm bán chạy / bán chậm (FAST/MEDIUM/SLOW).
      * GET /api/analytics/performance
      */
-    public function salesPerformance(Request $request): JsonResponse
+    public function GetYeuCauPhanTichSP(Request $request): JsonResponse
     {
         $user = $request->user();
         $branchId = $user->role === 'BRANCH_OWNER'
@@ -97,15 +100,16 @@ class AnalyticsController extends Controller
             'category_id' => $request->query('category_id'),
         ];
 
-        $data = $this->analyticsService->getSalesPerformance($branchId ? (int)$branchId : null, $filters);
+        $data = $this->analyticsService->getSalesPerformance($branchId ? (int) $branchId : null, $filters);
+
         return response()->json($data);
     }
 
     /**
-     * So sánh hiệu suất giữa các chi nhánh (UC-19)
+     * UC-19 — Bước 5 -> 6a -> 6c -> 7: GetYeuCauSoSanh() — So sánh hiệu quả kinh doanh giữa các chi nhánh.
      * POST /api/analytics/chain/compare-branches
      */
-    public function compareBranches(Request $request): JsonResponse
+    public function GetYeuCauSoSanh(Request $request): JsonResponse
     {
         $branchIds = $request->input('branch_ids', []);
         $filters = [
@@ -114,43 +118,7 @@ class AnalyticsController extends Controller
         ];
 
         $data = $this->analyticsService->compareBranches($branchIds, $filters);
-        return response()->json($data);
-    }
 
-    /**
-     * So sánh doanh thu 2 kỳ (UC-20)
-     * POST /api/analytics/compare-periods
-     */
-    public function comparePeriods(Request $request): JsonResponse
-    {
-        $request->validate([
-            'period_1.from' => 'required|date_format:Y-m-d',
-            'period_1.to' => 'required|date_format:Y-m-d',
-            'period_2.from' => 'required|date_format:Y-m-d',
-            'period_2.to' => 'required|date_format:Y-m-d',
-        ]);
-
-        $user = $request->user();
-        $branchId = $user->role === 'BRANCH_OWNER'
-            ? $user->branch_id
-            : $request->input('branch_id');
-
-        $data = $this->analyticsService->comparePeriods(
-            $request->input('period_1'),
-            $request->input('period_2'),
-            $branchId ? (int)$branchId : null
-        );
-
-        return response()->json($data);
-    }
-
-    /**
-     * Bảng điều khiển tổng quan toàn chuỗi (UC-21)
-     * GET /api/analytics/chain/dashboard
-     */
-    public function executiveDashboard(): JsonResponse
-    {
-        $data = $this->analyticsService->getExecutiveDashboard();
         return response()->json($data);
     }
 }
