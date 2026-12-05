@@ -1927,178 +1927,332 @@
   // =========================================================================
   // Shared Replenishment Calculation Drawer & AI Structured Sections
   // =========================================================================
-  function openReplenishmentItemDrawer(branchId, item) {
-    var prod = item.product || App.getProductById(item.product_id);
-    if (!prod) return;
-    var lots = D.storage
-      .filter(function (s) { return s.branch_id === branchId && s.product_id === prod.id; })
-      .sort(function (a, b) { return a.expiry_date.localeCompare(b.expiry_date); });
-
-    var bufferQty = Math.round(prod.min_stock * 0.4);
-    var excludedQty = lots
-      .filter(function (l) { return D.diffDays(D.AS_OF_DATE, l.expiry_date) <= 7; })
-      .reduce(function (sum, l) { return sum + l.qty_remaining; }, 0);
+  function openReplenishmentItemDrawerReal(branchName, item) {
+    var lots = Array.isArray(item.lots) ? item.lots : [];
+    var bufferQty = Number(item.safety_buffer || 0);
+    var excludedQty = Number(item.near_exp_excluded || 0);
 
     App.openDrawer({
-      title: prod.name,
-      subtitle: 'Chi tiết tính toán đề xuất · ' + App.getBranchName(branchId),
+      title: (item.product_code ? item.product_code + ' - ' : '') + (item.product_name || ''),
+      subtitle: 'Chi tiết tính toán đề xuất · ' + (branchName || ''),
       bodyHtml:
         '<div class="kv-grid">' +
-          '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(prod.code) + '</div></div>' +
-          '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(prod.unit) + '</div></div>' +
-          '<div><div class="kv-item-label">Nhu cầu dự báo kỳ tới</div><div class="kv-item-value num">' + App.formatNumber(item.forecast_qty) + '</div></div>' +
-          '<div><div class="kv-item-label">Đệm an toàn (40% tồn tối thiểu)</div><div class="kv-item-value num">' + App.formatNumber(bufferQty) + '</div></div>' +
-          '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatNumber(item.stock_qty) + '</div></div>' +
-          '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatNumber(excludedQty) + '</div></div>' +
-          '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(item.proposed_qty) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
+          '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(item.product_code || '') + '</div></div>' +
+          '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(item.unit || '') + '</div></div>' +
+          '<div><div class="kv-item-label">Nhu cầu dự báo kỳ tới</div><div class="kv-item-value num">' + App.formatDecimal(item.forecast_qty || 0, 1) + '</div></div>' +
+          '<div><div class="kv-item-label">Đệm an toàn (40% tồn tối thiểu ' + (item.min_stock || 0) + ')</div><div class="kv-item-value num">' + App.formatNumber(bufferQty) + '</div></div>' +
+          '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatDecimal(item.stock_qty || 0, 1) + '</div></div>' +
+          '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatDecimal(excludedQty, 1) + '</div></div>' +
+          '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(item.proposed_qty || 0) + ' ' + App.escapeHtml(item.unit || '') + '</div></div>' +
           '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value">' +
-            (item.proposed_qty > 0
+            ((item.proposed_qty || 0) > 0
               ? '<span class="status-tag status-info">Cần nhập bổ sung</span>'
               : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') +
           '</div></div>' +
         '</div>' +
         '<h4 style="margin:0 0 10px 0;font-size:14px;">Các lô hàng đang kiểm tra (' + lots.length + ' lô)</h4>' +
-        '<div class="table-responsive"><table class="data-table" style="min-width:460px;"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Tính vào khả dụng?</th></tr></thead><tbody>' +
-        lots.map(function (l) {
-          var daysLeft = D.diffDays(D.AS_OF_DATE, l.expiry_date);
-          var included = daysLeft > 7;
-          return '<tr>' +
-            '<td class="num">' + App.escapeHtml(l.code) + '</td>' +
-            '<td class="num">' + App.formatDate(l.expiry_date) + '</td>' +
-            '<td class="text-right num">' + App.formatNumber(l.qty_remaining) + '</td>' +
-            '<td class="text-right num">' + daysLeft + ' ngày</td>' +
-            '<td><span class="status-tag ' + (included ? 'status-success' : 'status-danger') + '">' + (included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td>' +
-          '</tr>';
-        }).join('') +
-        '</tbody></table></div>'
-    });
-  }
-
-  function buildReplenishmentAiSections(branchId, items, rawExplanation) {
-    var needItems = items.filter(function (x) { return x.proposed_qty > 0; }).slice().sort(function (a, b) { return b.proposed_qty - a.proposed_qty; });
-    var safeItems = items.filter(function (x) { return x.proposed_qty === 0; });
-    var excludedLotsCount = 0;
-    D.products.forEach(function (p) {
-      var ex = D.storage.filter(function (s) {
-        return s.branch_id === branchId && s.product_id === p.id && D.diffDays(D.AS_OF_DATE, s.expiry_date) <= 7;
-      });
-      if (ex.length > 0) excludedLotsCount += ex.length;
-    });
-
-    return [
-      {
-        label: 'Ưu tiên nhập bổ sung',
-        text: needItems.length > 0
-          ? needItems.slice(0, 4).map(function (x) {
-              var p = x.product || App.getProductById(x.product_id);
-              return (p ? p.name : '') + ' (+' + App.formatNumber(x.proposed_qty) + ')';
-            }).join('; ') + '.'
-          : 'Không có mặt hàng nào cần nhập bổ sung trong kỳ này.'
-      },
-      {
-        label: 'Lưu ý hàng cận hạn (≤ 7 ngày)',
-        text: excludedLotsCount > 0
-          ? 'Phát hiện ' + excludedLotsCount + ' lô hàng còn hạn ≤ 7 ngày tại ' + App.getBranchName(branchId) + '. Hệ thống đã tự động loại trừ khỏi tồn khả dụng để tránh hụt hàng đạt chuẩn bán.'
-          : 'Không ghi nhận lô hàng cận hạn dưới 7 ngày ảnh hưởng đến tính toán tồn kho khả dụng.'
-      },
-      {
-        label: 'Mặt hàng tồn kho an toàn',
-        text: safeItems.length > 0
-          ? safeItems.length + ' mặt hàng có tồn khả dụng đủ đáp ứng nhu cầu dự báo (' +
-            safeItems.slice(0, 3).map(function (x) {
-              var p = x.product || App.getProductById(x.product_id);
-              return p ? p.name : '';
-            }).join(', ') + (safeItems.length > 3 ? ', ...' : '') + ').'
-          : 'Tất cả mặt hàng trong danh mục đều cần nhập bổ sung.'
-      },
-      {
-        label: 'Tóm tắt nhận định AI',
-        text: rawExplanation
+        (lots.length === 0
+          ? App.renderEmptyState('Chưa có lô hàng tồn kho nào tại chi nhánh này')
+          : '<div class="table-responsive"><table class="data-table" style="min-width:460px;"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Tính vào khả dụng?</th></tr></thead><tbody>' +
+            lots.map(function (l) {
+              return '<tr>' +
+                '<td class="num">' + App.escapeHtml(l.code || '') + '</td>' +
+                '<td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td>' +
+                '<td class="text-right num">' + App.formatDecimal(l.qty_remaining || 0, 1) + '</td>' +
+                '<td class="text-right num">' + l.days_left + ' ngày</td>' +
+                '<td><span class="status-tag ' + (l.included ? 'status-success' : 'status-danger') + '">' + (l.included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td>' +
+              '</tr>';
+            }).join('') +
+            '</tbody></table></div>'),
+      footerHtml: '<button type="button" class="btn btn-secondary" id="rp-drawer-close">Đóng</button>',
+      onMount: function () {
+        document.getElementById('rp-drawer-close').addEventListener('click', App.closeDrawer);
       }
-    ];
+    });
   }
 
-  // =========================================================================
-  // 6. XEM ĐỀ XUẤT NHẬP HÀNG (Chủ chi nhánh - CHỈ XEM)
-  // =========================================================================
-  function renderBranchReplenishmentPage(ctx) {
-    var proposals = D.getProposals().filter(function (p) { return p.branch_id === ctx.user.branch_id; });
-    var state = { page: 1 };
+  function parseGeminiStructuredExplanation(rawText) {
+    var result = { tongQuan: '', uuTien: '', canhBao: '', hanhDong: '', isStructured: false };
+    var text = String(rawText || '').trim();
+    if (!text) return result;
 
-    ctx.container.innerHTML =
-      '<div class="page-intro">' +
-        '<div>' +
-          '<h2>Đề xuất nhập hàng từ AI (Chỉ xem)</h2>' +
-          '<p>Kế hoạch nhập bổ sung được Quản lý chuỗi khởi tạo dựa trên mô hình dự báo và tồn kho khả dụng của ' + App.escapeHtml(App.getBranchName(ctx.user.branch_id)) + '.</p>' +
-        '</div>' +
-      '</div>' +
-      '<div id="branch-prop-body"></div>';
+    var lines = text.split(/\r?\n/);
+    var currentKey = null;
+    lines.forEach(function (rawLine) {
+      var line = rawLine.trim();
+      if (!line) return;
+      if (/^TONG_QUAN\s*:/i.test(line)) {
+        currentKey = 'tongQuan';
+        result.isStructured = true;
+        result.tongQuan = line.replace(/^TONG_QUAN\s*:\s*/i, '').trim();
+      } else if (/^UU_TIEN_GAP\s*:/i.test(line)) {
+        currentKey = 'uuTien';
+        result.isStructured = true;
+        result.uuTien = line.replace(/^UU_TIEN_GAP\s*:\s*/i, '').trim();
+      } else if (/^CANH_BAO_HAN_DUNG\s*:/i.test(line)) {
+        currentKey = 'canhBao';
+        result.isStructured = true;
+        result.canhBao = line.replace(/^CANH_BAO_HAN_DUNG\s*:\s*/i, '').trim();
+      } else if (/^HANH_DONG_GOI_Y\s*:/i.test(line)) {
+        currentKey = 'hanhDong';
+        result.isStructured = true;
+        result.hanhDong = line.replace(/^HANH_DONG_GOI_Y\s*:\s*/i, '').trim();
+      } else if (currentKey) {
+        result[currentKey] += (result[currentKey] ? ' ' : '') + line;
+      }
+    });
 
-    var bodyEl = document.getElementById('branch-prop-body');
-    if (proposals.length === 0) {
-      bodyEl.innerHTML = App.renderEmptyState('Chưa có đề xuất nhập hàng nào', 'Quản lý chuỗi chưa tạo đề xuất nhập hàng cho chi nhánh này.');
-      return;
+    if (!result.isStructured) {
+      result.tongQuan = text;
     }
+    return result;
+  }
 
-    var opts = proposals.map(function (p) {
-      return '<option value="' + p.id + '">Đề xuất #' + p.id + ' (' + App.formatDate(p.period_from) + ' – ' + App.formatDate(p.period_to) + ')</option>';
+  function renderReplenishmentGeminiCard(branchName, items, rawExplanation, isGeminiLive) {
+    var parsed = parseGeminiStructuredExplanation(rawExplanation);
+    var needItems = items.filter(function (x) { return Number(x.proposed_qty || 0) > 0; })
+      .slice()
+      .sort(function (a, b) { return Number(b.proposed_qty) - Number(a.proposed_qty); });
+    var nearExpItems = items.filter(function (x) { return Number(x.near_exp_excluded || 0) > 0; });
+    var safeItems = items.filter(function (x) { return Number(x.proposed_qty || 0) === 0; });
+    var totalEstCost = items.reduce(function (s, x) { return s + Number(x.estimated_cost || 0); }, 0);
+    var totalExcludedQty = items.reduce(function (s, x) { return s + Number(x.near_exp_excluded || 0); }, 0);
+
+    var topChipsHtml = needItems.slice(0, 4).map(function (x) {
+      return '<span class="status-tag status-info" style="margin:2px 4px 2px 0;">' +
+        App.escapeHtml(x.product_code || '') + ' · +' + App.formatNumber(x.proposed_qty) + ' ' + App.escapeHtml(x.unit || '') +
+      '</span>';
     }).join('');
 
-    bodyEl.innerHTML =
-      '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="bp-select">Chọn đề xuất đã lưu</label><select class="form-control" id="bp-select">' + opts + '</select></div>' +
-      '</div>' +
-      '<div id="bp-detail-slot"></div>';
+    var expChipsHtml = nearExpItems.slice(0, 4).map(function (x) {
+      return '<span class="status-tag status-warning" style="margin:2px 4px 2px 0;">' +
+        App.escapeHtml(x.product_code || '') + ' · loại trừ ' + App.formatDecimal(x.near_exp_excluded, 1) +
+      '</span>';
+    }).join('');
 
-    var sel = document.getElementById('bp-select');
-    sel.addEventListener('change', function () { state.page = 1; drawProposal(); });
+    var fallbackUuTien = needItems.length > 0
+      ? 'Ưu tiên đặt sớm ' + needItems.slice(0, 3).map(function (x) { return (x.product_name || x.product_code) + ' (+' + App.formatNumber(x.proposed_qty) + ' ' + (x.unit || '') + ')'; }).join(', ') + '.'
+      : 'Không có sản phẩm nào cần nhập bổ sung trong kỳ này.';
+
+    var fallbackCanhBao = nearExpItems.length > 0
+      ? 'Có ' + nearExpItems.length + ' sản phẩm (' + App.formatDecimal(totalExcludedQty, 1) + ' đơn vị) còn hạn ≤ 7 ngày đã bị loại trừ khỏi tồn khả dụng. Nên ưu tiên xả hàng sớm.'
+      : 'Toàn bộ tồn kho tại ' + branchName + ' đều còn hạn trên 7 ngày, không có rủi ro cận hạn.';
+
+    var fallbackHanhDong = safeItems.length > 0
+      ? 'Không cần nhập thêm ' + safeItems.length + ' mặt hàng đang tồn an toàn; tập trung nguồn vốn cho nhóm hàng thiếu hụt cao.'
+      : 'Ưu tiên đặt hàng sớm cho nhóm bán nhanh để tránh hụt kệ vào cuối tuần.';
+
+    var cardStyle = 'padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--bg-subtle, var(--surface));';
+    var labelStyle = 'font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;color:var(--text-muted);margin-bottom:6px;';
+    var textStyle = 'font-size:13.5px;line-height:1.55;color:var(--text-primary);margin:0;';
+
+    return '<div class="card">' +
+      '<div class="card-header">' +
+        '<div>' +
+          '<h3 class="card-title">Phân tích &amp; Khuyến nghị từ Gemini AI</h3>' +
+          '<div class="card-subtitle">Tổng hợp trực tiếp từ số liệu tồn kho khả dụng và nhu cầu dự báo của ' + App.escapeHtml(branchName) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+          (totalEstCost > 0 ? '<span class="status-tag status-neutral num">Dự kiến vốn nhập: ' + App.formatVND(totalEstCost) + '</span>' : '') +
+          '<span class="status-tag ' + (isGeminiLive ? 'status-success' : 'status-neutral') + '">' + (isGeminiLive ? 'Gemini AI trực tiếp' : 'Tóm tắt tự động') + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">' +
+        '<div style="' + cardStyle + '">' +
+          '<div style="' + labelStyle + '">1. Tổng quan kỳ nhập hàng</div>' +
+          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.tongQuan || 'Đề xuất nhập hàng dựa trên nhu cầu dự báo AI cộng đệm an toàn 40% tồn tối thiểu trừ tồn khả dụng.') + '</p>' +
+        '</div>' +
+        '<div style="' + cardStyle + '">' +
+          '<div style="' + labelStyle + '">2. Ưu tiên đặt hàng gấp</div>' +
+          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.uuTien || fallbackUuTien) + '</p>' +
+          (topChipsHtml ? '<div style="margin-top:8px;">' + topChipsHtml + '</div>' : '') +
+        '</div>' +
+        '<div style="' + cardStyle + '">' +
+          '<div style="' + labelStyle + '">3. Cảnh báo hàng cận hạn (&le; 7 ngày)</div>' +
+          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.canhBao || fallbackCanhBao) + '</p>' +
+          (expChipsHtml ? '<div style="margin-top:8px;">' + expChipsHtml + '</div>' : '') +
+        '</div>' +
+        '<div style="' + cardStyle + '">' +
+          '<div style="' + labelStyle + '">4. Khuyến nghị điều phối</div>' +
+          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.hanhDong || fallbackHanhDong) + '</p>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  // =========================================================================
+  // 6. XEM ĐỀ XUẤT NHẬP HÀNG (UC-10 — Chủ chi nhánh CHỈ XEM, khớp ChienLuocChiNhanhController)
+  // =========================================================================
+  function renderBranchReplenishmentPage(ctx) {
+    var state = { proposals: [], selectedId: 0, page: 1 };
+    var branchDisplay = (ctx.user && ctx.user.branch && ctx.user.branch.name) ? ctx.user.branch.name : App.getBranchName(ctx.user.branch_id);
+
+    // 8. huyXem() -> 9. Trở về trang chủ
+    function huyXem() {
+      window.location.href = 'dashboard.html';
+    }
+
+    // 1. chonDeXuatNhapHang() -> 2. moDeXuatNhapHangUI() -> 3. layDeXuatNhapHang()
+    async function chonDeXuatNhapHang() {
+      ctx.container.innerHTML =
+        '<div class="page-intro">' +
+          '<div>' +
+            '<h2>Đề xuất nhập hàng từ AI (Chỉ xem)</h2>' +
+            '<p>Kế hoạch nhập bổ sung được Quản lý chuỗi khởi tạo dựa trên mô hình dự báo và tồn kho khả dụng của ' + App.escapeHtml(branchDisplay) + '.</p>' +
+          '</div>' +
+          '<button type="button" class="btn btn-secondary" id="bp-cancel-btn">Huỷ</button>' +
+        '</div>' +
+        '<div id="branch-prop-body"><div class="skeleton-block">Đang tải đề xuất nhập hàng mới nhất cho chi nhánh...</div></div>';
+
+      document.getElementById('bp-cancel-btn').addEventListener('click', huyXem);
+
+      try {
+        var res = await apiJson('/branch/replenishments');
+        state.proposals = (res && Array.isArray(res.proposals)) ? res.proposals : [];
+        moDeXuatNhapHangUI();
+      } catch (err) {
+        document.getElementById('branch-prop-body').innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải đề xuất nhập hàng.');
+      }
+    }
+
+    // 2. moDeXuatNhapHangUI()
+    function moDeXuatNhapHangUI() {
+      var bodyEl = document.getElementById('branch-prop-body');
+      if (!state.proposals.length) {
+        bodyEl.innerHTML = '<div class="card">' + App.renderEmptyState('Chưa có đề xuất nhập hàng', 'Quản lý chuỗi chưa tạo hoặc gửi đề xuất nhập hàng nào cho chi nhánh này.') + '</div>';
+        return;
+      }
+
+      state.selectedId = Number(state.proposals[0].id);
+      var opts = state.proposals.map(function (p) {
+        return '<option value="' + p.id + '">Đề xuất #' + p.id + ' (' + App.formatDate(p.period_from) + ' – ' + App.formatDate(p.period_to) + ') · Tạo lúc ' + App.escapeHtml(p.created_at || '') + '</option>';
+      }).join('');
+
+      bodyEl.innerHTML =
+        '<div class="filter-bar">' +
+          '<div class="form-group grow"><label class="form-label" for="bp-select">Chọn đề xuất nhập hàng của chi nhánh</label><select class="form-control" id="bp-select">' + opts + '</select></div>' +
+        '</div>' +
+        '<div id="bp-detail-slot"></div>';
+
+      var sel = document.getElementById('bp-select');
+      sel.addEventListener('change', function () {
+        state.selectedId = Number(sel.value || 0);
+        state.page = 1;
+        drawProposal();
+      });
+
+      drawProposal();
+    }
+
+    // 10. ChonXemChiTiet(maSanPham) -> 11. xemCanCuDeXuat(maSanPham) (GET /api/branch/replenishments/{proposalId}/products/{productId})
+    async function ChonXemChiTiet(proposalId, productId) {
+      App.openDrawer({
+        title: 'Căn cứ đề xuất nhập hàng',
+        subtitle: 'Đang tải kết quả dự báo & lô tồn kho...',
+        bodyHtml: '<div class="skeleton-block">Đang truy xuất căn cứ dự báo từ cơ sở dữ liệu...</div>',
+        footerHtml: '<button type="button" class="btn btn-secondary" id="bp-drawer-close">Đóng</button>',
+        onMount: function () {
+          document.getElementById('bp-drawer-close').addEventListener('click', App.closeDrawer);
+        }
+      });
+
+      try {
+        var res = await apiJson('/branch/replenishments/' + proposalId + '/products/' + productId);
+        var b = res.basis;
+        var p = b.product || {};
+        var it = b.item || {};
+        var fcRows = b.forecast_details || [];
+        var lots = b.lots || [];
+
+        App.openDrawer({
+          title: (p.code ? p.code + ' - ' : '') + (p.name || ''),
+          subtitle: 'Căn cứ đề xuất #' + b.proposal_id + ' · ' + (b.branch_name || '') + ' · Mô hình ' + (b.model_version || '—'),
+          bodyHtml:
+            '<div class="kv-grid">' +
+              '<div><div class="kv-item-label">Kỳ áp dụng</div><div class="kv-item-value num">' + App.formatDate(b.period_from) + ' – ' + App.formatDate(b.period_to) + '</div></div>' +
+              '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(p.unit || '') + '</div></div>' +
+              '<div><div class="kv-item-label">Tổng nhu cầu dự báo AI</div><div class="kv-item-value num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</div></div>' +
+              '<div><div class="kv-item-label">Đệm an toàn (40% min ' + (p.min_stock || 0) + ')</div><div class="kv-item-value num">' + App.formatNumber(p.safety_buffer || 0) + '</div></div>' +
+              '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</div></div>' +
+              '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatDecimal(it.near_exp_excluded || 0, 1) + '</div></div>' +
+              '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(it.proposed_qty || 0) + ' ' + App.escapeHtml(p.unit || '') + '</div></div>' +
+              '<div><div class="kv-item-label">Mã dự báo gốc</div><div class="kv-item-value num">#' + (b.forecast_id || '—') + '</div></div>' +
+            '</div>' +
+            '<h4 style="margin:0 0 8px 0;font-size:14px;">Căn cứ dự báo chi tiết (' + fcRows.length + ' kỳ)</h4>' +
+            (fcRows.length === 0
+              ? App.renderEmptyState('Chưa có căn cứ dự báo chi tiết cho sản phẩm này')
+              : '<div class="table-responsive mb-16" style="max-height:200px;overflow-y:auto;"><table class="data-table" style="min-width:360px;"><thead><tr><th>Ngày / Kỳ</th><th class="text-right">Nhu cầu dự báo</th></tr></thead><tbody>' +
+                fcRows.map(function (r) {
+                  return '<tr><td class="num">' + App.formatDate(r.period_date) + '</td><td class="text-right num fw-600">' + App.formatDecimal(r.predicted_qty || 0, 1) + '</td></tr>';
+                }).join('') +
+                '</tbody></table></div>') +
+            '<h4 style="margin:0 0 8px 0;font-size:14px;">Lô tồn kho hiện tại (' + lots.length + ' lô)</h4>' +
+            (lots.length === 0
+              ? App.renderEmptyState('Hiện không có lô hàng nào trong kho')
+              : '<div class="table-responsive"><table class="data-table" style="min-width:440px;"><thead><tr><th>Mã lô</th><th>Hạn dùng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Khả dụng?</th></tr></thead><tbody>' +
+                lots.map(function (l) {
+                  return '<tr><td class="num">' + App.escapeHtml(l.code || '') + '</td><td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td><td class="text-right num">' + App.formatDecimal(l.qty_remaining || 0, 1) + '</td><td class="text-right num">' + l.days_left + ' ngày</td><td><span class="status-tag ' + (l.included ? 'status-success' : 'status-danger') + '">' + (l.included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td></tr>';
+                }).join('') +
+                '</tbody></table></div>'),
+          footerHtml: '<button type="button" class="btn btn-secondary" id="bp-drawer-close">Đóng</button>',
+          onMount: function () {
+            document.getElementById('bp-drawer-close').addEventListener('click', App.closeDrawer);
+          }
+        });
+      } catch (err) {
+        App.openDrawer({
+          title: 'Căn cứ đề xuất nhập hàng',
+          subtitle: 'Không có căn cứ',
+          bodyHtml: App.renderAlertBanner('warning', err.message || 'Chưa có căn cứ đề xuất cho sản phẩm này.'),
+          footerHtml: '<button type="button" class="btn btn-secondary" id="bp-drawer-close">Đóng</button>',
+          onMount: function () {
+            document.getElementById('bp-drawer-close').addEventListener('click', App.closeDrawer);
+          }
+        });
+      }
+    }
 
     function drawProposal() {
-      var pid = Number(sel.value);
-      var prop = proposals.find(function (p) { return p.id === pid; });
+      var prop = state.proposals.find(function (p) { return Number(p.id) === Number(state.selectedId); });
       if (!prop) return;
 
-      var creator = D.getUsers().find(function (u) { return u.id === prop.created_by; });
-      var items = D.getProposalItems(prop.id).map(function (it) {
-        return Object.assign({}, it, { product: App.getProductById(it.product_id) });
-      });
-      var needCount = items.filter(function (it) { return it.proposed_qty > 0; }).length;
-      var totalImportQty = items.reduce(function (s, it) { return s + it.proposed_qty; }, 0);
+      var items = prop.items || [];
+      var needCount = items.filter(function (it) { return Number(it.proposed_qty || 0) > 0; }).length;
+      var totalImportQty = items.reduce(function (s, it) { return s + Number(it.proposed_qty || 0); }, 0);
       var paged = App.paginateList(items, state.page, 8);
       state.page = paged.page;
 
       document.getElementById('bp-detail-slot').innerHTML =
-        '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Kỳ áp dụng</div><div class="kpi-value" style="font-size:17px;">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div><div class="kpi-delta neutral">Ngày lập: ' + App.escapeHtml(prop.created_at) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Người tạo: ' + App.escapeHtml(creator ? creator.full_name : 'Quản lý chuỗi') + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImportQty) + '</div><div class="kpi-delta neutral">Đã trừ hàng cận hạn &le; 7d</div></div>' +
+        '<div class="kpi-strip">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Kỳ áp dụng</div><div class="kpi-value" style="font-size:17px;">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div><div class="kpi-delta neutral">Ngày gửi: ' + App.escapeHtml(prop.created_at || '—') + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Người lập: ' + App.escapeHtml(prop.created_by_name || 'Quản lý chuỗi') + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImportQty) + '</div><div class="kpi-delta neutral">Mô hình: ' + App.escapeHtml(prop.model_version || '—') + '</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Chi tiết số lượng đề xuất nhập theo sản phẩm</h3><span class="card-subtitle">Bấm một sản phẩm để xem công thức và lô tồn kho</span></div>' +
+          '<div class="card-header"><h3 class="card-title">Chi tiết số lượng đề xuất nhập theo sản phẩm</h3><span class="card-subtitle">Bấm một sản phẩm để xem căn cứ dự báo và lô tồn kho</span></div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr>' +
             '<th>Mã SP</th><th>Tên sản phẩm</th><th>ĐVT</th><th class="text-right">Nhu cầu dự báo</th><th class="text-right">Tồn kho khả dụng</th><th class="text-right">SL đề xuất nhập</th><th>Ghi chú</th>' +
           '</tr></thead><tbody>' +
-          paged.rows.map(function (it, idx) {
-            var prod = it.product;
-            var needImport = it.proposed_qty > 0;
-            return '<tr class="row-clickable bp-item-row" data-idx="' + idx + '">' +
-              '<td class="num">' + App.escapeHtml(prod ? prod.code : '') + '</td>' +
-              '<td class="fw-600">' + App.escapeHtml(prod ? prod.name : '') + '</td>' +
-              '<td>' + App.escapeHtml(prod ? prod.unit : '') + '</td>' +
-              '<td class="text-right num">' + App.formatNumber(it.forecast_qty) + '</td>' +
-              '<td class="text-right num">' + App.formatNumber(it.stock_qty) + '</td>' +
-              '<td class="text-right num fw-700 ' + (needImport ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty) + '</td>' +
+          paged.rows.map(function (it) {
+            var needImport = Number(it.proposed_qty || 0) > 0;
+            return '<tr class="row-clickable bp-item-row" data-pid="' + it.product_id + '">' +
+              '<td class="num">' + App.escapeHtml(it.product_code || '') + '</td>' +
+              '<td class="fw-600">' + App.escapeHtml(it.product_name || '') + '</td>' +
+              '<td>' + App.escapeHtml(it.unit || '') + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</td>' +
+              '<td class="text-right num fw-700 ' + (needImport ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty || 0) + '</td>' +
               '<td>' + (needImport ? '<span class="status-tag status-info">Cần nhập bổ sung</span>' : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') + '</td>' +
             '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(paged, 'bp-items') +
         '</div>' +
-        renderStructuredAiBox('Giải thích đề xuất từ Gemini AI', buildReplenishmentAiSections(prop.branch_id, items, prop.explanation));
+        renderReplenishmentGeminiCard(prop.branch_name || branchDisplay, items, prop.explanation, true);
 
       document.querySelectorAll('.bp-item-row').forEach(function (tr) {
         tr.addEventListener('click', function () {
-          openReplenishmentItemDrawer(prop.branch_id, paged.rows[Number(tr.getAttribute('data-idx'))]);
+          ChonXemChiTiet(prop.id, Number(tr.getAttribute('data-pid')));
         });
       });
 
@@ -2108,7 +2262,7 @@
       });
     }
 
-    drawProposal();
+    chonDeXuatNhapHang();
   }
 
   // =========================================================================
@@ -3247,62 +3401,164 @@
   }
 
   // =========================================================================
-  // 13. TẠO ĐỀ XUẤT NHẬP HÀNG (AI - Pagination + Detail Drawer + Structured AI)
+  // 13. TẠO ĐỀ XUẤT NHẬP HÀNG (UC-23 — Khớp sơ đồ tuần tự DeXuatNhapHangController)
   // =========================================================================
   function renderChainReplenishmentPage(ctx) {
-    var branchOpts = D.branches.map(function (b) {
-      return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>';
-    }).join('');
+    var today = getTodayIso();
+    var metaState = { branches: [], activeModel: null };
+    var state = { page: 1, lastResult: null, sent: false };
 
-    ctx.container.innerHTML =
-      '<div class="page-intro"><div><h2>Tạo đề xuất nhập hàng thông minh (AI)</h2><p>Tính toán lượng nhập tối ưu dựa trên nhu cầu dự báo và tồn kho khả dụng (có loại trừ hàng cận hạn &le; 7 ngày).</p></div></div>' +
-      '<div class="filter-bar">' +
-        '<div class="form-group"><label class="form-label" for="cr-branch">Chi nhánh</label><select class="form-control" id="cr-branch">' + branchOpts + '</select></div>' +
-        '<div class="form-group"><label class="form-label" for="cr-from">Kỳ áp dụng từ</label><input type="date" class="form-control" id="cr-from" value="' + D.addDays(D.AS_OF_DATE, 1) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="cr-to">Đến ngày</label><input type="date" class="form-control" id="cr-to" value="' + D.addDays(D.AS_OF_DATE, 14) + '"></div>' +
-        '<label class="checkbox-item" style="margin-bottom:6px;"><input type="checkbox" id="cr-sim-err"> <span>Mô phỏng lỗi Gemini API</span></label>' +
-        '<button type="button" class="btn btn-primary" id="cr-gen-btn">Tạo đề xuất AI</button>' +
-      '</div>' +
-      '<div id="cr-error-slot"></div>' +
-      '<div id="cr-body"></div>';
+    // 14. HuyDeXuat() -> 15. Về lại trang chủ
+    function HuyDeXuat() {
+      window.location.href = 'dashboard.html';
+    }
 
-    var state = { page: 1, lastGenerated: null };
-    document.getElementById('cr-gen-btn').addEventListener('click', generateProposal);
+    // 1. DeXuatNhapHang() -> tải metadata chi nhánh + mô hình -> 2. HienThiUIDXNH()
+    async function DeXuatNhapHang() {
+      ctx.container.innerHTML =
+        '<div class="page-intro">' +
+          '<div><h2>Tạo đề xuất nhập hàng thông minh (AI)</h2><p>Tính toán lượng nhập tối ưu dựa trên nhu cầu dự báo AI, đệm an toàn 40% tồn tối thiểu và tồn kho khả dụng (loại trừ hàng cận hạn &le; 7 ngày).</p></div>' +
+          '<button type="button" class="btn btn-secondary" id="cr-cancel-btn">Huỷ</button>' +
+        '</div>' +
+        '<div id="cr-main-slot"><div class="skeleton-block">Đang tải danh sách chi nhánh và mô hình AI...</div></div>';
+
+      document.getElementById('cr-cancel-btn').addEventListener('click', HuyDeXuat);
+
+      try {
+        var meta = await apiJson('/forecasts/meta');
+        metaState.branches = (meta && meta.branches) ? meta.branches : [];
+        metaState.activeModel = (meta && meta.active_model) ? meta.active_model : null;
+        HienThiUIDXNH();
+      } catch (err) {
+        document.getElementById('cr-main-slot').innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải cấu hình đề xuất nhập hàng.');
+      }
+    }
+
+    // 2. HienThiUIDXNH() -> 3. Hiển thị giao diện + form điền
+    function HienThiUIDXNH() {
+      var branchOpts = metaState.branches.map(function (b) {
+        return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>';
+      }).join('');
+      var hasModel = metaState.activeModel && metaState.activeModel.has_artifact;
+
+      document.getElementById('cr-main-slot').innerHTML =
+        (!hasModel
+          ? App.renderAlertBanner('error', 'Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào Huấn luyện mô hình (UC-26) trước.')
+          : '') +
+        '<div class="filter-bar">' +
+          '<div class="form-group"><label class="form-label" for="cr-branch">Chi nhánh</label><select class="form-control" id="cr-branch">' + branchOpts + '</select></div>' +
+          '<div class="form-group"><label class="form-label" for="cr-from">Kỳ áp dụng từ</label><input type="date" class="form-control" id="cr-from" value="' + shiftIsoDate(today, 1) + '"></div>' +
+          '<div class="form-group"><label class="form-label" for="cr-to">Đến ngày</label><input type="date" class="form-control" id="cr-to" value="' + shiftIsoDate(today, 14) + '"></div>' +
+          '<button type="button" class="btn btn-primary" id="cr-gen-btn"' + (!hasModel ? ' disabled' : '') + '>Tạo đề xuất AI</button>' +
+        '</div>' +
+        '<div id="cr-error-slot"></div>' +
+        '<div id="cr-body"><div class="card">' + App.renderEmptyState('Sẵn sàng lập đề xuất nhập hàng', 'Chọn chi nhánh và kỳ áp dụng rồi nhấn Tạo đề xuất AI để hệ thống tính toán và gọi Gemini giải thích.') + '</div></div>';
+
+      document.getElementById('cr-gen-btn').addEventListener('click', XemDeXuat);
+    }
+
+    // 4. XemDeXuat() -> 5. layDeXuat(branch_id, date_start, date_end) (POST /api/replenishments)
+    async function XemDeXuat() {
+      var errSlot = document.getElementById('cr-error-slot');
+      var body = document.getElementById('cr-body');
+      var btn = document.getElementById('cr-gen-btn');
+      var bId = Number(document.getElementById('cr-branch').value || 0);
+      var from = document.getElementById('cr-from').value;
+      var to = document.getElementById('cr-to').value;
+
+      if (!bId || !from || !to || from > to) {
+        errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn chi nhánh và khoảng thời gian kỳ áp dụng hợp lệ.');
+        return;
+      }
+
+      errSlot.innerHTML = '';
+      btn.disabled = true;
+      btn.textContent = 'Đang tính toán & gọi Gemini AI...';
+      body.innerHTML = '<div class="card"><div class="skeleton-block">Đang kiểm tra tồn kho khả dụng, chạy dự báo nhu cầu AI và gọi Gemini AI phân tích...</div></div>';
+
+      try {
+        var res = await apiJson('/replenishments', {
+          method: 'POST',
+          body: JSON.stringify({
+            branch_id: bId,
+            period_from: from,
+            period_to: to
+          })
+        });
+
+        state.page = 1;
+        state.lastResult = res;
+        state.sent = false;
+        errSlot.innerHTML = App.renderAlertBanner('success', (res.message || 'Đã tạo đề xuất nhập hàng') + ' (Mã đề xuất #' + res.proposal.id + ' · Căn cứ dự báo #' + res.proposal.forecast_id + ').');
+        drawProposalBody();
+      } catch (err) {
+        App.destroyChart('cr-chart');
+        errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tạo đề xuất nhập hàng.');
+        body.innerHTML = '';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Tạo đề xuất AI';
+      }
+    }
+
+    // 9. GuiDeXuat() -> 10. GuiDX() (POST /api/replenishments/{id}/send)
+    async function GuiDeXuat() {
+      if (!state.lastResult || !state.lastResult.proposal) return;
+      var sendBtn = document.getElementById('cr-send-btn');
+      var pid = state.lastResult.proposal.id;
+      sendBtn.disabled = true;
+      sendBtn.textContent = 'Đang gửi xuống chi nhánh...';
+
+      try {
+        var res = await apiJson('/replenishments/' + pid + '/send', { method: 'POST' });
+        state.sent = true;
+        App.showToast(res.message || 'Đã gửi đề xuất nhập hàng cho chi nhánh!', 'success');
+        drawProposalBody();
+      } catch (err) {
+        App.showToast(err.message || 'Gửi đề xuất thất bại.', 'error');
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Duyệt & Gửi đề xuất cho chi nhánh';
+      }
+    }
 
     function drawProposalBody() {
-      var gen = state.lastGenerated;
-      if (!gen) return;
+      var res = state.lastResult;
+      if (!res || !res.proposal) return;
+      var prop = res.proposal;
+      var items = res.items || [];
       var body = document.getElementById('cr-body');
-      var paged = App.paginateList(gen.items, state.page, 8);
+      var paged = App.paginateList(items, state.page, 8);
       state.page = paged.page;
 
-      var needCount = gen.items.filter(function (x) { return x.proposed_qty > 0; }).length;
-      var totalImport = gen.items.reduce(function (s, x) { return s + x.proposed_qty; }, 0);
-      var totalExcluded = gen.items.reduce(function (s, x) { return s + x.near_exp_excluded; }, 0);
+      var needCount = items.filter(function (x) { return Number(x.proposed_qty || 0) > 0; }).length;
+      var totalImport = items.reduce(function (s, x) { return s + Number(x.proposed_qty || 0); }, 0);
+      var totalExcluded = items.reduce(function (s, x) { return s + Number(x.near_exp_excluded || 0); }, 0);
 
       body.innerHTML =
-        '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Chi nhánh áp dụng</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(App.getBranchName(gen.branch_id)) + '</div><div class="kpi-delta neutral">' + App.formatDate(gen.period_from) + ' – ' + App.formatDate(gen.period_to) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + gen.items.length + '</div><div class="kpi-delta neutral">Bấm dòng để xem lô tồn kho</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImport) + '</div><div class="kpi-delta neutral">Loại trừ cận hạn: ' + App.formatNumber(totalExcluded) + '</div></div>' +
+        '<div class="kpi-strip">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Chi nhánh áp dụng</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(prop.branch_name || '') + '</div><div class="kpi-delta neutral">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Bấm dòng để xem lô tồn kho</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImport) + '</div><div class="kpi-delta neutral">Loại trừ cận hạn: ' + App.formatDecimal(totalExcluded, 1) + '</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
           '<div class="card-header">' +
-            '<div><h3 class="card-title">Bảng tính đề xuất nhập hàng (' + App.escapeHtml(App.getBranchName(gen.branch_id)) + ')</h3><div class="card-subtitle">Kỳ áp dụng: ' + App.formatDate(gen.period_from) + ' – ' + App.formatDate(gen.period_to) + '</div></div>' +
-            '<button type="button" class="btn btn-primary" id="cr-save-btn">Lưu đề xuất</button>' +
+            '<div><h3 class="card-title">Bảng tính đề xuất nhập hàng #' + prop.id + ' (' + App.escapeHtml(prop.branch_name || '') + ')</h3><div class="card-subtitle">Kỳ áp dụng: ' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + ' · Mô hình: ' + App.escapeHtml(prop.model_version || '—') + '</div></div>' +
+            (state.sent
+              ? '<span class="status-tag status-success">Đã gửi xuống chi nhánh</span>'
+              : '<button type="button" class="btn btn-primary" id="cr-send-btn">Duyệt &amp; Gửi đề xuất cho chi nhánh</button>') +
           '</div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr>' +
             '<th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Nhu cầu dự báo</th><th class="text-right">Tồn khả dụng</th><th class="text-right">Loại trừ (&le;7d)</th><th class="text-right">SL đề xuất nhập</th><th>Ghi chú</th>' +
           '</tr></thead><tbody>' +
           paged.rows.map(function (it, idx) {
-            var need = it.proposed_qty > 0;
+            var need = Number(it.proposed_qty || 0) > 0;
             return '<tr class="row-clickable cr-item-row" data-idx="' + idx + '">' +
-              '<td class="num">' + App.escapeHtml(it.product.code) + '</td>' +
-              '<td class="fw-600">' + App.escapeHtml(it.product.name) + '</td>' +
-              '<td class="text-right num">' + App.formatNumber(it.forecast_qty) + '</td>' +
-              '<td class="text-right num">' + App.formatNumber(it.stock_qty) + '</td>' +
-              '<td class="text-right num text-warning">' + App.formatNumber(it.near_exp_excluded) + '</td>' +
-              '<td class="text-right num fw-700 ' + (need ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty) + '</td>' +
+              '<td class="num">' + App.escapeHtml(it.product_code || '') + '</td>' +
+              '<td class="fw-600">' + App.escapeHtml(it.product_name || '') + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</td>' +
+              '<td class="text-right num text-warning">' + App.formatDecimal(it.near_exp_excluded || 0, 1) + '</td>' +
+              '<td class="text-right num fw-700 ' + (need ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty || 0) + '</td>' +
               '<td>' + (need ? '<span class="status-tag status-info">Cần nhập bổ sung</span>' : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') + '</td>' +
             '</tr>';
           }).join('') +
@@ -3313,13 +3569,12 @@
           '<div class="card-header"><h3 class="card-title">Biểu đồ Dự báo nhu cầu vs Tồn khả dụng vs Đề xuất nhập</h3></div>' +
           '<div class="chart-box"><canvas id="cr-chart"></canvas></div>' +
         '</div>' +
-        (gen.simGeminiErr
-          ? App.renderAlertBanner('warning', 'Dịch vụ giải thích Gemini tạm thời gặp lỗi kết nối. Bảng số lượng đề xuất phía trên vẫn hợp lệ và có thể lưu.')
-          : renderStructuredAiBox('Giải thích đề xuất từ Gemini AI', buildReplenishmentAiSections(gen.branch_id, gen.items, gen.explanation)));
+        (prop.gemini_warning ? App.renderAlertBanner('warning', prop.gemini_warning) : '') +
+        renderReplenishmentGeminiCard(prop.branch_name || '', items, prop.explanation, Boolean(prop.gemini_used));
 
       document.querySelectorAll('.cr-item-row').forEach(function (tr) {
         tr.addEventListener('click', function () {
-          openReplenishmentItemDrawer(gen.branch_id, paged.rows[Number(tr.getAttribute('data-idx'))]);
+          openReplenishmentItemDrawerReal(prop.branch_name || '', paged.rows[Number(tr.getAttribute('data-idx'))]);
         });
       });
 
@@ -3328,15 +3583,20 @@
         drawProposalBody();
       });
 
+      var sendBtnEl = document.getElementById('cr-send-btn');
+      if (sendBtnEl) {
+        sendBtnEl.addEventListener('click', GuiDeXuat);
+      }
+
       App.renderChart('cr-chart', function (colors) {
         return {
           type: 'bar',
           data: {
-            labels: gen.items.map(function (it) { return it.product.code; }),
+            labels: items.map(function (it) { return it.product_code; }),
             datasets: [
-              { label: 'Nhu cầu dự báo', data: gen.items.map(function (it) { return it.forecast_qty; }), backgroundColor: colors.palette[1] },
-              { label: 'Tồn khả dụng', data: gen.items.map(function (it) { return it.stock_qty; }), backgroundColor: colors.palette[3] },
-              { label: 'Đề xuất nhập', data: gen.items.map(function (it) { return it.proposed_qty; }), backgroundColor: colors.palette[0] }
+              { label: 'Nhu cầu dự báo', data: items.map(function (it) { return it.forecast_qty; }), backgroundColor: colors.palette[1] },
+              { label: 'Tồn khả dụng', data: items.map(function (it) { return it.stock_qty; }), backgroundColor: colors.palette[3] },
+              { label: 'Đề xuất nhập', data: items.map(function (it) { return it.proposed_qty; }), backgroundColor: colors.palette[0] }
             ]
           },
           options: {
@@ -3348,89 +3608,9 @@
           }
         };
       });
-
-      document.getElementById('cr-save-btn').addEventListener('click', function () {
-        D.addProposal({
-          branch_id: gen.branch_id,
-          forecast_id: null,
-          created_by: ctx.user.id,
-          period_from: gen.period_from,
-          period_to: gen.period_to,
-          explanation: gen.explanation,
-          created_at: D.AS_OF_DATE + ' ' + new Date().toTimeString().slice(0, 8)
-        }, gen.items.map(function (it) {
-          return {
-            product_id: it.product_id,
-            forecast_qty: it.forecast_qty,
-            stock_qty: it.stock_qty,
-            proposed_qty: it.proposed_qty
-          };
-        }));
-        App.showToast('Đã lưu đề xuất nhập hàng! Chủ chi nhánh đã có thể xem đề xuất này.', 'success');
-      });
     }
 
-    function generateProposal() {
-      var errSlot = document.getElementById('cr-error-slot');
-      var bId = Number(document.getElementById('cr-branch').value);
-      var from = document.getElementById('cr-from').value;
-      var to = document.getElementById('cr-to').value;
-      var simGeminiErr = document.getElementById('cr-sim-err').checked;
-
-      if (!from || !to || from > to) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Khoảng thời gian kỳ áp dụng không hợp lệ');
-        return;
-      }
-      errSlot.innerHTML = '';
-
-      var horizonDays = D.diffDays(from, to) + 1;
-      var perf = D.computeSalePerformance(bId, D.addDays(D.AS_OF_DATE, -29), D.AS_OF_DATE);
-
-      var items = D.products.map(function (p) {
-        var row = perf.find(function (x) { return x.product_id === p.id; });
-        var avg = row ? row.avg_daily_sales : 3;
-        var forecastQty = Math.max(4, Math.round(avg * horizonDays * 1.06));
-        var usableStock = D.storage
-          .filter(function (s) {
-            return s.branch_id === bId && s.product_id === p.id && D.diffDays(D.AS_OF_DATE, s.expiry_date) > 7;
-          })
-          .reduce(function (sum, l) { return sum + l.qty_remaining; }, 0);
-        var nearExpQty = D.storage
-          .filter(function (s) {
-            return s.branch_id === bId && s.product_id === p.id && D.diffDays(D.AS_OF_DATE, s.expiry_date) <= 7;
-          })
-          .reduce(function (sum, l) { return sum + l.qty_remaining; }, 0);
-
-        var proposedQty = Math.max(0, forecastQty + Math.round(p.min_stock * 0.4) - usableStock);
-        return {
-          product: p,
-          product_id: p.id,
-          forecast_qty: forecastQty,
-          stock_qty: usableStock,
-          near_exp_excluded: nearExpQty,
-          proposed_qty: proposedQty
-        };
-      });
-
-      var needItems = items.filter(function (x) { return x.proposed_qty > 0; });
-      var explanationText =
-        'Đề xuất nhập hàng cho ' + App.getBranchName(bId) + ' (kỳ ' + App.formatDate(from) + ' – ' + App.formatDate(to) + '): ' +
-        'Có ' + needItems.length + '/' + items.length + ' sản phẩm cần nhập bổ sung do nhu cầu dự báo vượt tồn kho khả dụng. ' +
-        'Hệ thống đã tự động loại trừ các lô có hạn sử dụng <= 7 ngày khỏi tồn kho khả dụng để tránh thiếu hụt hàng đạt chuẩn bán.';
-
-      state.page = 1;
-      state.lastGenerated = {
-        branch_id: bId,
-        period_from: from,
-        period_to: to,
-        simGeminiErr: simGeminiErr,
-        explanation: simGeminiErr ? 'Không thể kết nối dịch vụ giải thích Gemini tại thời điểm tạo. Số lượng đề xuất vẫn được tính toán đầy đủ từ mô hình dự báo.' : explanationText,
-        items: items
-      };
-      drawProposalBody();
-    }
-
-    generateProposal();
+    DeXuatNhapHang();
   }
 
   // =========================================================================

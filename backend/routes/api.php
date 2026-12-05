@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BranchController;
+use App\Http\Controllers\Api\ChienLuocChiNhanhController;
+use App\Http\Controllers\Api\DeXuatNhapHangController;
 use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\DuBaoAIController;
 use App\Http\Controllers\Api\InventoryController;
@@ -116,6 +118,22 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{id}', [DuBaoAIController::class, 'ChiTietDuBao'])->whereNumber('id');
             Route::get('/{id}/compare', [DuBaoAIController::class, 'LayDuLieuKiemChungDB'])->whereNumber('id');
             Route::post('/', [DuBaoAIController::class, 'layDuBaoTieuThu']);
+        });
+
+        // ĐỢT 5: UC-23 Đề xuất số lượng nhập hàng (khớp sơ đồ tuần tự DeXuatNhapHangController)
+        Route::prefix('replenishments')->group(function () {
+            Route::post('/', [DeXuatNhapHangController::class, 'layDeXuat']);
+            Route::post('/{id}/send', [DeXuatNhapHangController::class, 'GuiDX'])->whereNumber('id');
+        });
+    });
+
+    // Branch Owner only: UC-10 Xem đề xuất nhập hàng của chi nhánh (khớp sơ đồ tuần tự ChienLuocChiNhanhController)
+    Route::middleware('role:BRANCH_OWNER')->group(function () {
+        Route::prefix('branch/replenishments')->group(function () {
+            Route::get('/', [ChienLuocChiNhanhController::class, 'layDeXuatNhapHang']);
+            Route::get('/{proposalId}/products/{productId}', [ChienLuocChiNhanhController::class, 'xemCanCuDeXuat'])
+                ->whereNumber('proposalId')
+                ->whereNumber('productId');
         });
     });
 });
