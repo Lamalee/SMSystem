@@ -3434,135 +3434,292 @@
   }
 
   // =========================================================================
-  // 14. SO SÁNH DỰ BÁO VỚI THỰC TẾ (Quản lý chuỗi + Pagination)
+  // 14. SO SÁNH DỰ BÁO VỚI THỰC TẾ (UC-24 — Khớp sơ đồ tuần tự DuBaoAIController)
   // =========================================================================
   function renderChainForecastComparePage(ctx) {
-    var list = D.getForecasts();
-    var models = D.getModels();
     var params = new URLSearchParams(window.location.search);
     var preselectedId = Number(params.get('forecast_id') || 0);
-    var state = { page: 1 };
+    var metaState = { branches: [], models: [] };
+    var state = { forecasts: [], selectedId: preselectedId, page: 1, lastCompare: null };
 
-    var opts = list.map(function (f) {
-      var prod = f.product_id ? App.getProductById(f.product_id) : null;
-      var cat = f.category_id ? App.getCategoryName(f.category_id) : 'Tất cả nhóm';
-      var label = '#' + f.id + ' · ' + App.getBranchName(f.branch_id) + ' · ' + (prod ? prod.name : cat) + ' (' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + ')';
-      return '<option value="' + f.id + '"' + (f.id === preselectedId ? ' selected' : '') + '>' + App.escapeHtml(label) + '</option>';
-    }).join('');
+    function formatPeriodLabel(iso, granularity, compact) {
+      var s = String(iso || '').slice(0, 10);
+      var gran = String(granularity || 'DAILY').toUpperCase();
+      if (gran === 'MONTHLY' && s.length >= 7) {
+        return (compact ? 'Thg ' : 'Tháng ') + s.slice(5, 7) + '/' + s.slice(0, 4);
+      }
+      if (gran === 'WEEKLY' && s.length === 10) {
+        return compact ? ('Tuần ' + s.slice(8, 10) + '/' + s.slice(5, 7)) : ('Tuần ' + App.formatDate(s));
+      }
+      return compact && s.length === 10 ? (s.slice(8, 10) + '/' + s.slice(5, 7)) : App.formatDate(s);
+    }
 
-    ctx.container.innerHTML =
-      '<div class="page-intro">' +
-        '<div><h2>So sánh dự báo với thực tế</h2><p>Đánh giá độ chính xác của mô hình AI bằng các chỉ số MAE, RMSE, R² và sai lệch theo từng ngày.</p></div>' +
-        '<a href="forecast-history.html" class="btn btn-secondary">Về lịch sử dự báo</a>' +
-      '</div>' +
-      '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="fcc-select">Chọn bản dự báo đã lưu</label><select class="form-control" id="fcc-select">' + opts + '</select></div>' +
-      '</div>' +
-      '<div id="fcc-body"></div>';
+    // 17. CancelKiemChung() -> 18. Về trang chủ
+    function CancelKiemChung() {
+      window.location.href = 'dashboard.html';
+    }
 
-    var sel = document.getElementById('fcc-select');
-    sel.addEventListener('change', function () { state.page = 1; drawCompare(); });
+    // 1. SoSanhDuBaoVoiThucTe() -> 2. HienThiGiaoDienKiemChungDB() -> 3. LayDuLieuDuBao()
+    async function SoSanhDuBaoVoiThucTe() {
+      ctx.container.innerHTML =
+        '<div class="page-intro">' +
+          '<div><h2>So sánh dự báo với thực tế</h2><p>Đánh giá độ chính xác của mô hình AI bằng các chỉ số MAE, RMSE, R², MAPE và biểu đồ sai lệch theo từng kỳ.</p></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-secondary" id="fcc-cancel-btn">Huỷ</button>' +
+            '<a href="forecast-history.html" class="btn btn-secondary">Về lịch sử dự báo</a>' +
+          '</div>' +
+        '</div>' +
+        '<div id="fcc-main-slot"><div class="skeleton-block">Đang tải danh sách bản dự báo đã lưu từ máy chủ...</div></div>';
 
-    function drawCompare() {
-      var fcId = Number(sel.value);
-      var fc = list.find(function (f) { return f.id === fcId; });
+      document.getElementById('fcc-cancel-btn').addEventListener('click', CancelKiemChung);
+
+      try {
+        var initRes = await Promise.all([
+          apiJson('/forecasts/meta'),
+          apiJson('/models/versions'),
+          apiJson('/forecasts?per_page=50')
+        ]);
+        metaState.branches = (initRes[0] && initRes[0].branches) ? initRes[0].branches : [];
+        metaState.models = (initRes[1] && initRes[1].versions) ? initRes[1].versions : [];
+        state.forecasts = (initRes[2] && Array.isArray(initRes[2].data)) ? initRes[2].data : [];
+
+        HienThiGiaoDienKiemChungDB();
+      } catch (err) {
+        document.getElementById('fcc-main-slot').innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải dữ liệu kiểm chứng dự báo.');
+      }
+    }
+
+    // 2. HienThiGiaoDienKiemChungDB(): Hiển thị khung chọn bản dự báo gọn rõ (lọc tự động ở hàng trên, chọn bản dự báo toàn chiều rộng ở hàng dưới)
+    function HienThiGiaoDienKiemChungDB() {
+      var branchOpts = '<option value="">Tất cả chi nhánh</option><option value="CHAIN">Toàn chuỗi</option>' +
+        metaState.branches.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
+      var modelOpts = '<option value="">Tất cả phiên bản</option>' +
+        metaState.models.map(function (m) { return '<option value="' + m.id + '">' + App.escapeHtml(m.version) + '</option>'; }).join('');
+
+      document.getElementById('fcc-main-slot').innerHTML =
+        '<div class="card mb-20">' +
+          '<div style="display:grid;gap:12px;">' +
+            '<div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">' +
+              '<div class="form-group" style="min-width:200px;flex:1 1 200px;margin:0;"><label class="form-label" for="fcc-filter-branch">Thu hẹp theo phạm vi</label><select class="form-control" id="fcc-filter-branch">' + branchOpts + '</select></div>' +
+              '<div class="form-group" style="min-width:200px;flex:1 1 200px;margin:0;"><label class="form-label" for="fcc-filter-model">Thu hẹp theo mô hình AI</label><select class="form-control" id="fcc-filter-model">' + modelOpts + '</select></div>' +
+              '<div style="font-size:13px;color:var(--text-muted);padding-bottom:9px;margin-left:auto;" id="fcc-count-badge"></div>' +
+            '</div>' +
+            '<div class="form-group" style="margin:0;">' +
+              '<label class="form-label" for="fcc-select">Bản dự báo cần đối chiếu với thực tế</label>' +
+              '<select class="form-control" id="fcc-select"></select>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div id="fcc-error-slot"></div>' +
+        '<div id="fcc-body"></div>';
+
+      document.getElementById('fcc-filter-branch').addEventListener('change', XemLocDuBao);
+      document.getElementById('fcc-filter-model').addEventListener('change', XemLocDuBao);
+      document.getElementById('fcc-select').addEventListener('change', function () {
+        state.selectedId = Number(this.value || 0);
+        state.page = 1;
+        if (state.selectedId) {
+          ChonDuBao(state.selectedId);
+        }
+      });
+
+      populateForecastOptions();
+    }
+
+    function populateForecastOptions() {
+      var sel = document.getElementById('fcc-select');
       var body = document.getElementById('fcc-body');
-      if (!fc) {
-        body.innerHTML = App.renderEmptyState('Không có bản dự báo nào');
+      var errSlot = document.getElementById('fcc-error-slot');
+      var badge = document.getElementById('fcc-count-badge');
+      errSlot.innerHTML = '';
+      if (badge) {
+        badge.textContent = 'Tìm thấy ' + state.forecasts.length + ' bản dự báo';
+      }
+
+      if (!state.forecasts.length) {
+        App.destroyChart('fcc-chart');
+        sel.innerHTML = '<option value="">— Không có bản dự báo nào —</option>';
+        body.innerHTML = '<div class="card">' + App.renderEmptyState('Không có bản dự báo nào để so sánh', 'Hãy tạo một bản dự báo trong UC-22 hoặc nới lỏng điều kiện lọc.') + '</div>';
         return;
       }
 
-      var mod = models.find(function (m) { return m.id === fc.model_version_id; });
-      var details = D.getForecastDetails(fc.id);
-      var evalRec = D.forecast_evaluations.find(function (e) { return e.forecast_id === fc.id; });
+      var hasSelected = state.forecasts.some(function (f) { return Number(f.id) === Number(state.selectedId); });
+      if (!hasSelected) {
+        state.selectedId = Number(state.forecasts[0].id);
+      }
 
-      var rows = details.map(function (d) {
-        var actualRows = D.sales_records.filter(function (s) {
-          if (s.sale_date !== d.period_date) return false;
-          if (fc.branch_id && s.branch_id !== fc.branch_id) return false;
-          if (fc.product_id && s.product_id !== fc.product_id) return false;
-          if (fc.category_id) {
-            var p = App.getProductById(s.product_id);
-            if (!p || p.category_id !== fc.category_id) return false;
-          }
-          return true;
-        });
-        var hasActual = actualRows.length > 0;
-        var actualQty = actualRows.reduce(function (sum, r) { return sum + r.quantity; }, 0);
-        var diff = hasActual ? (actualQty - d.predicted_qty) : null;
-        var errPct = hasActual && actualQty > 0 ? (Math.abs(diff) / actualQty) * 100 : null;
-        return {
-          date: d.period_date,
-          predicted: d.predicted_qty,
-          hasActual: hasActual,
-          actual: actualQty,
-          diff: diff,
-          errPct: errPct
-        };
-      });
+      sel.innerHTML = state.forecasts.map(function (f) {
+        var label = '#' + f.id + ' · ' + (f.branch_name || 'Toàn chuỗi') + ' · ' + (f.target_label || 'Tất cả SP') + ' (' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + ') [' + (f.granularity || '') + ']';
+        return '<option value="' + f.id + '"' + (Number(f.id) === Number(state.selectedId) ? ' selected' : '') + '>' + App.escapeHtml(label) + '</option>';
+      }).join('');
+
+      ChonDuBao(state.selectedId);
+    }
+
+    // 7. XemLocDuBao() -> 8. LocDuBao() (GET /api/forecasts/filter)
+    async function XemLocDuBao() {
+      var errSlot = document.getElementById('fcc-error-slot');
+      errSlot.innerHTML = '';
+      var bVal = document.getElementById('fcc-filter-branch').value;
+      var mVal = document.getElementById('fcc-filter-model').value;
+      var qs = new URLSearchParams();
+      qs.set('per_page', '50');
+      if (bVal) qs.set('branch_id', bVal);
+      if (mVal) qs.set('model_version_id', mVal);
+
+      try {
+        var res = await apiJson('/forecasts/filter?' + qs.toString());
+        state.forecasts = (res && Array.isArray(res.data)) ? res.data : [];
+        state.selectedId = 0;
+        populateForecastOptions();
+      } catch (err) {
+        errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Không thể lọc danh sách dự báo.');
+      }
+    }
+
+    // 12. ChonDuBao(id) -> 13. LayDuLieuKiemChungDB() (GET /api/forecasts/{id}/compare)
+    async function ChonDuBao(forecastId) {
+      var body = document.getElementById('fcc-body');
+      var errSlot = document.getElementById('fcc-error-slot');
+      errSlot.innerHTML = '';
+      body.innerHTML = '<div class="card"><div class="skeleton-block">Đang đối chiếu số liệu dự báo với bán hàng thực tế và tính chỉ số MAE, RMSE, R²...</div></div>';
+
+      try {
+        var res = await apiJson('/forecasts/' + forecastId + '/compare');
+        state.lastCompare = res;
+        state.page = 1;
+        renderCompareOutput();
+      } catch (err) {
+        App.destroyChart('fcc-chart');
+        errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Không thể kiểm chứng bản dự báo này.');
+        body.innerHTML = '';
+      }
+    }
+
+    function renderCompareOutput() {
+      var res = state.lastCompare;
+      if (!res) return;
+      var body = document.getElementById('fcc-body');
+      var fc = res.forecast || {};
+      var rows = res.rows || [];
+      var chartSeries = res.chart_series || [];
+      var gran = String(fc.granularity || 'DAILY').toUpperCase();
 
       var paged = App.paginateList(rows, state.page, 10);
       state.page = paged.page;
 
-      var evaluatedCount = rows.filter(function (r) { return r.hasActual; }).length;
-      if (evaluatedCount === 0) {
+      // 16.1 Thông báo Thiếu dữ liệu để so sánh (kỳ tương lai / chưa có sales_records)
+      if (!res.has_actual) {
         App.destroyChart('fcc-chart');
         body.innerHTML =
-          App.renderAlertBanner('info', 'Dự báo #' + fc.id + ' (Mô hình ' + (mod ? mod.version : '—') + ') thuộc kỳ tương lai (' + App.formatDate(fc.forecast_from) + ' – ' + App.formatDate(fc.forecast_to) + '), hiện chưa có số liệu bán hàng thực tế để đối chiếu.') +
-          '<div class="card"><div class="card-header"><h3 class="card-title">Số liệu dự báo đã lưu</h3></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày</th><th class="text-right">Dự báo</th><th class="text-right">Thực tế</th></tr></thead><tbody>' +
+          App.renderAlertBanner('info', 'Dự báo #' + fc.id + ' (' + App.escapeHtml(fc.branch_name || 'Toàn chuỗi') + ' · Mô hình ' + App.escapeHtml(fc.model_version || '—') + ') thuộc kỳ ' + App.formatDate(fc.forecast_from) + ' – ' + App.formatDate(fc.forecast_to) + ', hiện chưa có số liệu bán hàng thực tế để đối chiếu.') +
+          '<div class="card"><div class="card-header"><h3 class="card-title">Số liệu dự báo đã lưu (' + rows.length + ' dòng)</h3><span class="card-subtitle">Gợi ý: tạo bản dự báo cho khoảng ngày trong quá khứ (đã có dữ liệu bán hàng) để kiểm chứng độ chính xác.</span></div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ / Ngày</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Dự báo</th><th class="text-right">Thực tế</th></tr></thead><tbody>' +
           paged.rows.map(function (r) {
-            return '<tr><td class="num">' + App.formatDate(r.date) + '</td><td class="text-right num fw-600">' + App.formatNumber(r.predicted) + '</td><td class="text-right text-muted">Chưa phát sinh</td></tr>';
+            return '<tr>' +
+              '<td class="num">' + formatPeriodLabel(r.period_date, gran, false) + '</td>' +
+              '<td class="num">' + App.escapeHtml(r.product_code || '') + '</td>' +
+              '<td>' + App.escapeHtml(r.product_name || '') + '</td>' +
+              '<td class="text-right num fw-600">' + App.formatDecimal(r.predicted_qty, 1) + '</td>' +
+              '<td class="text-right text-muted">Chưa phát sinh</td>' +
+            '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(paged, 'fcc-fut') +
           '</div>';
-        App.bindPagination('fcc-fut', function (next) { state.page = next; drawCompare(); });
+        App.bindPagination('fcc-fut', function (next) { state.page = next; renderCompareOutput(); });
         return;
       }
 
-      var mae = evalRec ? evalRec.mae : 0;
-      var rmse = evalRec ? evalRec.rmse : 0;
-      var r2 = evalRec ? evalRec.r2 : 0;
-      var nSamples = evalRec ? evalRec.n_samples : evaluatedCount;
+      // 16.2 Hiển thị KPI đánh giá + mô tả thực tế dễ hiểu + biểu đồ so sánh + bảng đối chiếu chi tiết
+      var ev = res.evaluation || {};
+      var evalRows = rows.filter(function (r) { return r.has_actual; });
+      var totalPredEval = evalRows.reduce(function (s, r) { return s + Number(r.predicted_qty || 0); }, 0);
+      var totalActualEval = evalRows.reduce(function (s, r) { return s + Number(r.actual_qty || 0); }, 0);
+      var totalDiff = totalActualEval - totalPredEval;
+      var totalDiffPct = totalPredEval > 0 ? (totalDiff / totalPredEval) * 100 : 0;
+
+      var maeVal = Number(ev.mae || 0);
+      var rmseVal = Number(ev.rmse || 0);
+      var r2Val = Number(ev.r2 || 0);
+      var mapeVal = (ev.mape === null || ev.mape === undefined) ? null : Number(ev.mape);
+
+      var accuracyLevel = (r2Val >= 0.85 && (mapeVal === null || mapeVal <= 12))
+        ? 'Rất chính xác — tin cậy để lập kế hoạch nhập hàng'
+        : ((r2Val >= 0.65 && (mapeVal === null || mapeVal <= 22))
+          ? 'Khá chính xác — có thể tham khảo nhập hàng'
+          : 'Độ lệch còn cao — nên huấn luyện lại mô hình (UC-26)');
+
+      var biasDesc = Math.abs(totalDiffPct) <= 5
+        ? 'Dự báo bám rất sát tổng nhu cầu bán ra thực tế (chênh lệch chỉ ' + (totalDiff >= 0 ? '+' : '') + App.formatDecimal(totalDiffPct, 1) + '%).'
+        : (totalDiff > 0
+          ? 'Nhu cầu thực tế cao hơn dự báo ' + App.formatDecimal(Math.abs(totalDiff), 1) + ' đơn vị (+' + App.formatDecimal(Math.abs(totalDiffPct), 1) + '%) — AI đang dự báo hơi thận trọng.'
+          : 'Nhu cầu thực tế thấp hơn dự báo ' + App.formatDecimal(Math.abs(totalDiff), 1) + ' đơn vị (-' + App.formatDecimal(Math.abs(totalDiffPct), 1) + '%) — AI đang dự báo hơi cao.');
+
+      var worstRow = evalRows
+        .filter(function (r) { return r.error_pct !== null; })
+        .sort(function (a, b) { return Number(b.error_pct) - Number(a.error_pct); })[0] || null;
+
+      var mapeDesc = mapeVal === null
+        ? 'RMSE: ' + App.formatDecimal(rmseVal, 2)
+        : (mapeVal <= 10
+          ? 'Sai lệch rất thấp (' + App.formatDecimal(mapeVal, 1) + '%)'
+          : (mapeVal <= 20 ? 'Sai lệch chấp nhận được (' + App.formatDecimal(mapeVal, 1) + '%)' : 'Sai lệch cao (' + App.formatDecimal(mapeVal, 1) + '%)'));
+
+      var r2Desc = r2Val >= 0
+        ? 'Bám sát ' + App.formatDecimal(Math.min(100, r2Val * 100), 1) + '% biến động thực tế'
+        : 'Chưa giải thích tốt biến động thực tế';
+
+      var insightHtml =
+        '<div class="card mb-20" style="padding:14px 18px;">' +
+          '<div style="font-weight:600;margin-bottom:8px;">Tóm tắt đánh giá thực tế (' + App.escapeHtml(fc.branch_name || 'Toàn chuỗi') + ' · Mô hình ' + App.escapeHtml(fc.model_version || '—') + ')</div>' +
+          '<ul style="margin:0;padding-left:18px;display:grid;gap:6px;font-size:13.5px;color:var(--text-secondary);">' +
+            '<li><strong>Độ tin cậy:</strong> ' + App.escapeHtml(accuracyLevel) + '. Trung bình mỗi dòng sản phẩm lệch khoảng <strong>' + App.formatDecimal(maeVal, 2) + ' đơn vị</strong>' + (mapeVal !== null ? ' (tương đương <strong>' + App.formatDecimal(mapeVal, 1) + '%</strong>).' : '.') + '</li>' +
+            '<li><strong>So sánh tổng sản lượng:</strong> Thực tế bán <strong>' + App.formatDecimal(totalActualEval, 1) + '</strong> đơn vị so với dự báo <strong>' + App.formatDecimal(totalPredEval, 1) + '</strong> đơn vị. ' + App.escapeHtml(biasDesc) + '</li>' +
+            (worstRow ? '<li><strong>Điểm cần lưu ý nhất:</strong> <strong>' + App.escapeHtml(worstRow.product_code + ' - ' + worstRow.product_name) + '</strong> ngày ' + formatPeriodLabel(worstRow.period_date, gran, false) + ' (dự báo ' + App.formatDecimal(worstRow.predicted_qty, 1) + ', thực tế ' + App.formatDecimal(worstRow.actual_qty, 1) + ', lệch ' + App.formatDecimal(worstRow.error_pct, 1) + '%).</li>' : '') +
+          '</ul>' +
+        '</div>';
 
       body.innerHTML =
-        '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">MAE (Sai số tuyệt đối TB)</div><div class="kpi-value">' + App.formatDecimal(mae, 2) + '</div><div class="kpi-delta neutral">Mô hình: ' + App.escapeHtml(mod ? mod.version : '—') + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">RMSE</div><div class="kpi-value">' + App.formatDecimal(rmse, 2) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Hệ số xác định R²</div><div class="kpi-value text-success">' + App.formatDecimal(r2, 3) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Số mẫu đối chiếu (n_samples)</div><div class="kpi-value">' + nSamples + '</div></div>' +
+        '<div class="kpi-strip">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Sai số trung bình (MAE)</div><div class="kpi-value">' + App.formatDecimal(maeVal, 2) + '</div><div class="kpi-delta neutral">Lệch TB ~' + App.formatDecimal(maeVal, 1) + ' đv / sản phẩm</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Độ lệch lớn (RMSE)</div><div class="kpi-value">' + App.formatDecimal(rmseVal, 2) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(mapeDesc) + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Độ khớp mô hình (R²)</div><div class="kpi-value ' + (r2Val >= 0.7 ? 'text-success' : '') + '">' + App.formatDecimal(r2Val, 3) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(r2Desc) + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Thực tế vs Dự báo (' + (ev.n_samples || 0) + ' mẫu)</div><div class="kpi-value">' + App.formatDecimal(totalActualEval, 0) + ' / ' + App.formatDecimal(totalPredEval, 0) + '</div><div class="kpi-delta ' + (Math.abs(totalDiffPct) <= 10 ? 'up' : 'neutral') + '">Chênh lệch ' + (totalDiff >= 0 ? '+' : '') + App.formatDecimal(totalDiffPct, 1) + '%</div></div>' +
         '</div>' +
+        insightHtml +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Biểu đồ đối chiếu Dự báo vs Thực tế</h3></div>' +
+          '<div class="card-header"><h3 class="card-title">Biểu đồ đối chiếu Dự báo vs Thực tế</h3><span class="card-subtitle">Tổng sản lượng theo kỳ (' + App.formatDate(fc.forecast_from) + ' – ' + App.formatDate(fc.forecast_to) + ')</span></div>' +
           '<div class="chart-box"><canvas id="fcc-chart"></canvas></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng đối chiếu theo ngày</h3></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày</th><th class="text-right">Dự báo</th><th class="text-right">Thực tế</th><th class="text-right">Chênh lệch (Thực tế - Dự báo)</th><th class="text-right">Sai số (%)</th></tr></thead><tbody>' +
+          '<div class="card-header"><h3 class="card-title">Bảng đối chiếu chi tiết (' + rows.length + ' dòng)</h3><span class="card-subtitle">So sánh từng sản phẩm theo kỳ</span></div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ / Ngày</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Dự báo</th><th class="text-right">Thực tế</th><th class="text-right">Chênh lệch (Thực tế - Dự báo)</th><th class="text-right">Sai số (%)</th></tr></thead><tbody>' +
           paged.rows.map(function (r) {
             return '<tr>' +
-              '<td class="num fw-600">' + App.formatDate(r.date) + '</td>' +
-              '<td class="text-right num">' + App.formatNumber(r.predicted) + '</td>' +
-              '<td class="text-right num fw-600">' + (r.hasActual ? App.formatNumber(r.actual) : '—') + '</td>' +
-              '<td class="text-right num ' + (r.diff >= 0 ? 'text-success' : 'text-danger') + '">' + (r.diff === null ? '—' : (r.diff >= 0 ? '+' : '') + App.formatNumber(r.diff)) + '</td>' +
-              '<td class="text-right num">' + (r.errPct === null ? '—' : App.formatDecimal(r.errPct, 1) + '%') + '</td>' +
+              '<td class="num fw-600">' + formatPeriodLabel(r.period_date, gran, false) + '</td>' +
+              '<td class="num">' + App.escapeHtml(r.product_code || '') + '</td>' +
+              '<td>' + App.escapeHtml(r.product_name || '') + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(r.predicted_qty, 1) + '</td>' +
+              '<td class="text-right num fw-600">' + (r.has_actual ? App.formatDecimal(r.actual_qty, 1) : '—') + '</td>' +
+              '<td class="text-right num ' + (r.diff !== null ? (r.diff >= 0 ? 'text-success' : 'text-danger') : '') + '">' + (r.diff === null ? '—' : (r.diff >= 0 ? '+' : '') + App.formatDecimal(r.diff, 1)) + '</td>' +
+              '<td class="text-right num">' + (r.error_pct === null ? '—' : App.formatDecimal(r.error_pct, 1) + '%') + '</td>' +
             '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(paged, 'fcc-rows') +
         '</div>';
 
-      App.bindPagination('fcc-rows', function (next) { state.page = next; drawCompare(); });
+      App.bindPagination('fcc-rows', function (next) { state.page = next; renderCompareOutput(); });
 
       App.renderChart('fcc-chart', function (colors) {
         return {
           type: 'line',
           data: {
-            labels: rows.map(function (r) { return r.date.slice(5); }),
+            labels: chartSeries.map(function (c) { return formatPeriodLabel(c.period_date, gran, true); }),
             datasets: [
-              { label: 'Dự báo', data: rows.map(function (r) { return r.predicted; }), borderColor: colors.palette[0], borderWidth: 2, borderDash: [5, 4], tension: 0.25 },
-              { label: 'Thực tế', data: rows.map(function (r) { return r.hasActual ? r.actual : null; }), borderColor: colors.palette[2], borderWidth: 2, tension: 0.25 }
+              { label: 'Dự báo (AI)', data: chartSeries.map(function (c) { return c.predicted_qty; }), borderColor: colors.palette[0], borderWidth: 2, borderDash: [5, 4], tension: 0.25 },
+              { label: 'Thực tế', data: chartSeries.map(function (c) { return c.has_actual ? c.actual_qty : null; }), borderColor: colors.palette[2], borderWidth: 2, tension: 0.25 }
             ]
           },
           options: {
@@ -3576,149 +3733,271 @@
       });
     }
 
-    drawCompare();
+    SoSanhDuBaoVoiThucTe();
   }
 
   // =========================================================================
-  // 15. LỊCH SỬ DỰ BÁO (Pagination + Detail Drawer)
+  // 15. LỊCH SỬ DỰ BÁO (UC-25 — Khớp sơ đồ tuần tự DuBaoAIController)
   // =========================================================================
   function renderChainForecastHistoryPage(ctx) {
-    var models = D.getModels();
-    var state = { page: 1 };
+    var metaState = { branches: [], products: [], models: [] };
+    var state = { page: 1, perPage: 10, isFiltered: false, filters: {} };
 
-    var branchOpts = '<option value="">Tất cả chi nhánh</option><option value="CHAIN">Toàn chuỗi</option>' +
-      D.branches.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
-    var prodOpts = '<option value="">Tất cả sản phẩm</option>' +
-      D.products.map(function (p) { return '<option value="' + p.id + '">' + App.escapeHtml(p.name) + '</option>'; }).join('');
-    var modelOpts = '<option value="">Tất cả phiên bản</option>' +
-      models.map(function (m) { return '<option value="' + m.id + '">' + App.escapeHtml(m.version) + '</option>'; }).join('');
+    function formatPeriodByGranularity(iso, granularity) {
+      var s = String(iso || '').slice(0, 10);
+      var gran = String(granularity || 'DAILY').toUpperCase();
+      if (gran === 'MONTHLY' && s.length >= 7) {
+        return 'Tháng ' + s.slice(5, 7) + '/' + s.slice(0, 4);
+      }
+      if (gran === 'WEEKLY') {
+        return 'Tuần ' + App.formatDate(s);
+      }
+      return App.formatDate(s);
+    }
 
-    ctx.container.innerHTML =
-      '<div class="page-intro">' +
-        '<div><h2>Lịch sử dự báo nhu cầu</h2><p>Danh sách các lần chạy dự báo đã lưu và liên kết đối chiếu với số liệu bán hàng thực tế.</p></div>' +
-        '<a href="forecast.html" class="btn btn-primary">Tạo dự báo mới</a>' +
-      '</div>' +
-      '<div class="filter-bar">' +
-        '<div class="form-group"><label class="form-label" for="fh-branch">Chi nhánh</label><select class="form-control" id="fh-branch">' + branchOpts + '</select></div>' +
-        '<div class="form-group"><label class="form-label" for="fh-prod">Sản phẩm</label><select class="form-control" id="fh-prod">' + prodOpts + '</select></div>' +
-        '<div class="form-group"><label class="form-label" for="fh-model">Phiên bản mô hình</label><select class="form-control" id="fh-model">' + modelOpts + '</select></div>' +
-        '<div class="form-group"><label class="form-label" for="fh-from">Từ ngày tạo</label><input type="date" class="form-control" id="fh-from" value="2026-10-01"></div>' +
-        '<div class="form-group"><label class="form-label" for="fh-to">Đến ngày tạo</label><input type="date" class="form-control" id="fh-to" value="' + D.AS_OF_DATE + '"></div>' +
-        '<button type="button" class="btn btn-primary" id="fh-apply">Lọc</button>' +
-      '</div>' +
-      '<div id="fh-error"></div>' +
-      '<div class="card" id="fh-table"></div>';
+    // 17. HuyXemLSDuBao() -> 18. Về lại trang chủ
+    function HuyXemLSDuBao() {
+      window.location.href = 'dashboard.html';
+    }
 
-    document.getElementById('fh-apply').addEventListener('click', function () { state.page = 1; draw(); });
-
-    function openForecastDrawer(f) {
-      var mod = models.find(function (m) { return m.id === f.model_version_id; });
-      var prod = f.product_id ? App.getProductById(f.product_id) : null;
-      var targetLabel = prod ? prod.name : (f.category_id ? 'Nhóm: ' + App.getCategoryName(f.category_id) : 'Tất cả sản phẩm');
-      var details = D.getForecastDetails(f.id);
-      var totalPred = details.reduce(function (s, d) { return s + d.predicted_qty; }, 0);
-
-      App.openDrawer({
-        title: 'Bản dự báo #' + f.id,
-        subtitle: App.getBranchName(f.branch_id) + ' · ' + targetLabel,
-        bodyHtml:
-          '<div class="kv-grid">' +
-            '<div><div class="kv-item-label">Thời điểm tạo</div><div class="kv-item-value num">' + App.escapeHtml(f.created_at) + '</div></div>' +
-            '<div><div class="kv-item-label">Phiên bản mô hình</div><div class="kv-item-value num">' + App.escapeHtml(mod ? mod.version : '—') + '</div></div>' +
-            '<div><div class="kv-item-label">Khoảng dự báo</div><div class="kv-item-value num">' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + '</div></div>' +
-            '<div><div class="kv-item-label">Granularity</div><div class="kv-item-value">' + App.escapeHtml(f.granularity) + '</div></div>' +
-            '<div><div class="kv-item-label">Tổng nhu cầu dự báo</div><div class="kv-item-value num">' + App.formatNumber(totalPred) + '</div></div>' +
-            '<div><div class="kv-item-label">Số điểm dự báo</div><div class="kv-item-value num">' + details.length + '</div></div>' +
+    // 1. LichSuDuBao() -> tải metadata bộ lọc, vẽ giao diện (2. HienThiUILichSuDuBao) và gọi 3. layDuLieuDuBao()
+    async function LichSuDuBao() {
+      ctx.container.innerHTML =
+        '<div class="page-intro">' +
+          '<div><h2>Lịch sử dự báo nhu cầu</h2><p>Danh sách các lần chạy dự báo AI đã lưu trong cơ sở dữ liệu và liên kết đối chiếu với số liệu bán hàng thực tế.</p></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-secondary" id="fh-cancel-btn">Huỷ</button>' +
+            '<a href="forecast.html" class="btn btn-primary">Tạo dự báo mới</a>' +
           '</div>' +
-          '<h4 style="margin:0 0 10px 0;font-size:14px;">Chi tiết điểm dự báo (' + details.length + ')</h4>' +
-          '<div class="table-responsive"><table class="data-table" style="min-width:400px;"><thead><tr><th>Ngày / Kỳ</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
-          details.slice(0, 14).map(function (d) {
-            return '<tr><td class="num">' + App.formatDate(d.period_date) + '</td><td class="text-right num fw-600">' + App.formatNumber(d.predicted_qty) + '</td></tr>';
-          }).join('') +
-          '</tbody></table></div>',
-        footerHtml:
-          '<button type="button" class="btn btn-secondary" id="fh-drawer-close">Đóng</button>' +
-          '<a href="forecast-compare.html?forecast_id=' + f.id + '" class="btn btn-primary">Mở trang so sánh với thực tế</a>',
-        onMount: function () {
-          document.getElementById('fh-drawer-close').addEventListener('click', App.closeDrawer);
-        }
+        '</div>' +
+        '<div id="fh-main-slot"><div class="skeleton-block">Đang tải danh sách lịch sử dự báo từ máy chủ...</div></div>';
+
+      document.getElementById('fh-cancel-btn').addEventListener('click', HuyXemLSDuBao);
+
+      try {
+        var metaResults = await Promise.all([
+          apiJson('/forecasts/meta'),
+          apiJson('/models/versions')
+        ]);
+        var fcMeta = metaResults[0] || {};
+        var modMeta = metaResults[1] || {};
+        metaState.branches = fcMeta.branches || [];
+        metaState.products = fcMeta.products || [];
+        metaState.models = modMeta.versions || [];
+
+        HienThiUILichSuDuBao();
+        await fetchForecastList(false);
+      } catch (err) {
+        document.getElementById('fh-main-slot').innerHTML = App.renderAlertBanner('error', err.message || 'Không thể tải lịch sử dự báo.');
+      }
+    }
+
+    // 2. HienThiUILichSuDuBao(): Hiển thị bộ lọc và khung bảng lịch sử
+    function HienThiUILichSuDuBao() {
+      var branchOpts = '<option value="">Tất cả chi nhánh</option><option value="CHAIN">Toàn chuỗi</option>' +
+        metaState.branches.map(function (b) { return '<option value="' + b.id + '">' + App.escapeHtml(b.name) + '</option>'; }).join('');
+      var prodOpts = '<option value="">Tất cả sản phẩm</option>' +
+        metaState.products.map(function (p) { return '<option value="' + p.id + '">' + App.escapeHtml(p.code + ' - ' + p.name) + '</option>'; }).join('');
+      var modelOpts = '<option value="">Tất cả phiên bản</option>' +
+        metaState.models.map(function (m) { return '<option value="' + m.id + '">' + App.escapeHtml(m.version) + '</option>'; }).join('');
+
+      document.getElementById('fh-main-slot').innerHTML =
+        '<div class="filter-bar">' +
+          '<div class="form-group"><label class="form-label" for="fh-branch">Chi nhánh</label><select class="form-control" id="fh-branch">' + branchOpts + '</select></div>' +
+          '<div class="form-group"><label class="form-label" for="fh-prod">Sản phẩm</label><select class="form-control" id="fh-prod">' + prodOpts + '</select></div>' +
+          '<div class="form-group"><label class="form-label" for="fh-model">Phiên bản mô hình</label><select class="form-control" id="fh-model">' + modelOpts + '</select></div>' +
+          '<div class="form-group"><label class="form-label" for="fh-from">Từ ngày tạo</label><input type="date" class="form-control" id="fh-from" value=""></div>' +
+          '<div class="form-group"><label class="form-label" for="fh-to">Đến ngày tạo</label><input type="date" class="form-control" id="fh-to" value=""></div>' +
+          '<button type="button" class="btn btn-primary" id="fh-apply">Lọc</button>' +
+          '<button type="button" class="btn btn-secondary" id="fh-reset">Đặt lại</button>' +
+        '</div>' +
+        '<div id="fh-error"></div>' +
+        '<div class="card" id="fh-table"><div class="skeleton-block">Đang tải danh sách bản dự báo...</div></div>';
+
+      document.getElementById('fh-apply').addEventListener('click', XemLocDuBao);
+      document.getElementById('fh-reset').addEventListener('click', function () {
+        document.getElementById('fh-branch').value = '';
+        document.getElementById('fh-prod').value = '';
+        document.getElementById('fh-model').value = '';
+        document.getElementById('fh-from').value = '';
+        document.getElementById('fh-to').value = '';
+        document.getElementById('fh-error').innerHTML = '';
+        state.page = 1;
+        state.isFiltered = false;
+        state.filters = {};
+        fetchForecastList(false);
       });
     }
 
-    function draw() {
+    // 7. XemLocDuBao() -> 8. LocDuBao(branch_id, product_id, date)
+    function XemLocDuBao() {
       var from = document.getElementById('fh-from').value;
       var to = document.getElementById('fh-to').value;
       var err = document.getElementById('fh-error');
       if (from && to && from > to) {
-        err.innerHTML = App.renderAlertBanner('error', 'Khoảng thời gian không hợp lệ');
+        err.innerHTML = App.renderAlertBanner('error', 'Khoảng thời gian lọc không hợp lệ (Từ ngày phải nhỏ hơn hoặc bằng Đến ngày).');
         return;
       }
       err.innerHTML = '';
 
-      var bVal = document.getElementById('fh-branch').value;
-      var pVal = document.getElementById('fh-prod').value ? Number(document.getElementById('fh-prod').value) : null;
-      var mVal = document.getElementById('fh-model').value ? Number(document.getElementById('fh-model').value) : null;
-
-      var list = D.getForecasts().filter(function (f) {
-        if (bVal === 'CHAIN' && f.branch_id !== null) return false;
-        if (bVal && bVal !== 'CHAIN' && f.branch_id !== Number(bVal)) return false;
-        if (pVal && f.product_id !== pVal) return false;
-        if (mVal && f.model_version_id !== mVal) return false;
-        var cDate = f.created_at.slice(0, 10);
-        if (from && cDate < from) return false;
-        if (to && cDate > to) return false;
-        return true;
-      });
-
-      var slot = document.getElementById('fh-table');
-      if (list.length === 0) {
-        slot.innerHTML = App.renderEmptyState('Không có bản dự báo nào phù hợp bộ lọc');
-        return;
-      }
-
-      var paged = App.paginateList(list, state.page, 8);
-      state.page = paged.page;
-
-      slot.innerHTML =
-        '<div class="card-header"><h3 class="card-title">Danh sách các lần dự báo (' + list.length + ')</h3><span class="card-subtitle">Bấm dòng để xem chi tiết</span></div>' +
-        '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>ID</th><th>Thời điểm tạo</th><th>Phạm vi</th><th>Sản phẩm / Nhóm</th><th>Khoảng dự báo</th><th>Granularity</th><th>Phiên bản mô hình</th><th class="text-right">Thao tác</th>' +
-        '</tr></thead><tbody>' +
-        paged.rows.map(function (f, idx) {
-          var mod = models.find(function (m) { return m.id === f.model_version_id; });
-          var prod = f.product_id ? App.getProductById(f.product_id) : null;
-          var targetLabel = prod ? prod.name : (f.category_id ? 'Nhóm: ' + App.getCategoryName(f.category_id) : 'Tất cả sản phẩm');
-          return '<tr class="row-clickable fh-row" data-idx="' + idx + '">' +
-            '<td class="num">#' + f.id + '</td>' +
-            '<td class="num">' + App.escapeHtml(f.created_at) + '</td>' +
-            '<td class="fw-600">' + App.escapeHtml(App.getBranchName(f.branch_id)) + '</td>' +
-            '<td>' + App.escapeHtml(targetLabel) + '</td>' +
-            '<td class="num">' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + '</td>' +
-            '<td><span class="status-tag status-neutral">' + App.escapeHtml(f.granularity) + '</span></td>' +
-            '<td class="num">' + App.escapeHtml(mod ? mod.version : '—') + '</td>' +
-            '<td class="text-right"><a href="forecast-compare.html?forecast_id=' + f.id + '" class="btn btn-secondary btn-sm fh-cmp-link">So sánh thực tế</a></td>' +
-          '</tr>';
-        }).join('') +
-        '</tbody></table></div>' +
-        App.renderPagination(paged, 'fh-list');
-
-      document.querySelectorAll('.fh-cmp-link').forEach(function (a) {
-        a.addEventListener('click', function (e) { e.stopPropagation(); });
-      });
-
-      document.querySelectorAll('.fh-row').forEach(function (tr) {
-        tr.addEventListener('click', function () {
-          openForecastDrawer(paged.rows[Number(tr.getAttribute('data-idx'))]);
-        });
-      });
-
-      App.bindPagination('fh-list', function (next) {
-        state.page = next;
-        draw();
-      });
+      state.page = 1;
+      state.isFiltered = true;
+      state.filters = {
+        branch_id: document.getElementById('fh-branch').value || '',
+        product_id: document.getElementById('fh-prod').value || '',
+        model_version_id: document.getElementById('fh-model').value || '',
+        date_from: from || '',
+        date_to: to || ''
+      };
+      fetchForecastList(true);
     }
 
-    draw();
+    // Gọi 3. layDuLieuDuBao (GET /api/forecasts) hoặc 8. LocDuBao (GET /api/forecasts/filter)
+    async function fetchForecastList(useFilter) {
+      var slot = document.getElementById('fh-table');
+      var err = document.getElementById('fh-error');
+      if (!slot) return;
+      slot.innerHTML = '<div class="skeleton-block">Đang tải dữ liệu lịch sử dự báo...</div>';
+
+      try {
+        var params = new URLSearchParams();
+        params.set('page', String(state.page));
+        params.set('per_page', String(state.perPage));
+        var endpoint = '/forecasts';
+
+        if (useFilter) {
+          endpoint = '/forecasts/filter';
+          if (state.filters.branch_id) params.set('branch_id', state.filters.branch_id);
+          if (state.filters.product_id) params.set('product_id', state.filters.product_id);
+          if (state.filters.model_version_id) params.set('model_version_id', state.filters.model_version_id);
+          if (state.filters.date_from) params.set('date_from', state.filters.date_from);
+          if (state.filters.date_to) params.set('date_to', state.filters.date_to);
+        }
+
+        var res = await apiJson(endpoint + '?' + params.toString());
+        var rows = (res && Array.isArray(res.data)) ? res.data : [];
+        var meta = (res && res.meta) ? res.meta : { current_page: 1, last_page: 1, per_page: state.perPage, total: rows.length };
+
+        if (rows.length === 0) {
+          var emptyTitle = useFilter ? 'Không có bản dự báo nào phù hợp bộ lọc' : 'Chưa có bản dự báo nào được lưu';
+          var emptySub = useFilter ? 'Hãy điều chỉnh bộ lọc hoặc nhấn Đặt lại để xem toàn bộ lịch sử.' : 'Hãy vào trang Dự báo nhu cầu tiêu thụ (UC-22) để chạy dự báo đầu tiên.';
+          slot.innerHTML = App.renderEmptyState(emptyTitle, emptySub);
+          return;
+        }
+
+        var paged = {
+          rows: rows,
+          total: meta.total,
+          page: meta.current_page,
+          totalPages: meta.last_page,
+          start: ((meta.current_page - 1) * meta.per_page) + 1,
+          end: Math.min(meta.total, meta.current_page * meta.per_page)
+        };
+
+        slot.innerHTML =
+          '<div class="card-header"><h3 class="card-title">Danh sách các lần dự báo (' + meta.total + ')</h3><span class="card-subtitle">Bấm dòng để xem chi tiết</span></div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+            '<th>ID</th><th>Thời điểm tạo</th><th>Phạm vi</th><th>Sản phẩm / Nhóm</th><th>Khoảng dự báo</th><th>Độ chi tiết</th><th>Phiên bản mô hình</th><th class="text-right">Tổng dự báo</th><th class="text-right">Thao tác</th>' +
+          '</tr></thead><tbody>' +
+          rows.map(function (f) {
+            return '<tr class="row-clickable fh-row" data-id="' + f.id + '">' +
+              '<td class="num">#' + f.id + '</td>' +
+              '<td class="num">' + App.escapeHtml(f.created_at || '—') + '</td>' +
+              '<td class="fw-600">' + App.escapeHtml(f.branch_name || 'Toàn chuỗi') + '</td>' +
+              '<td>' + App.escapeHtml(f.target_label || '—') + '</td>' +
+              '<td class="num">' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + '</td>' +
+              '<td><span class="status-tag status-neutral">' + App.escapeHtml(f.granularity || '—') + '</span></td>' +
+              '<td class="num">' + App.escapeHtml(f.model_version || '—') + '</td>' +
+              '<td class="text-right num fw-600">' + App.formatDecimal(f.total_predicted || 0, 1) + '</td>' +
+              '<td class="text-right"><a href="forecast-compare.html?forecast_id=' + f.id + '" class="btn btn-secondary btn-sm fh-cmp-link">So sánh thực tế</a></td>' +
+            '</tr>';
+          }).join('') +
+          '</tbody></table></div>' +
+          App.renderPagination(paged, 'fh-list');
+
+        document.querySelectorAll('.fh-cmp-link').forEach(function (a) {
+          a.addEventListener('click', function (e) { e.stopPropagation(); });
+        });
+
+        document.querySelectorAll('.fh-row').forEach(function (tr) {
+          tr.addEventListener('click', function () {
+            DuBaoCuthe(Number(tr.getAttribute('data-id')));
+          });
+        });
+
+        App.bindPagination('fh-list', function (next) {
+          state.page = next;
+          fetchForecastList(state.isFiltered);
+        });
+      } catch (e) {
+        err.innerHTML = App.renderAlertBanner('error', e.message || 'Không thể tải danh sách lịch sử dự báo.');
+        slot.innerHTML = '';
+      }
+    }
+
+    // 12. DuBaoCuthe(id) -> 13. ChiTietDuBao() (GET /api/forecasts/{id}) -> 16.2 Hiển thị chi tiết dự báo
+    async function DuBaoCuthe(forecastId) {
+      App.openDrawer({
+        title: 'Bản dự báo #' + forecastId,
+        subtitle: 'Đang tải chi tiết từ cơ sở dữ liệu...',
+        bodyHtml: '<div class="skeleton-block">Đang truy xuất chi tiết bản dự báo...</div>',
+        footerHtml: '<button type="button" class="btn btn-secondary" id="fh-drawer-close">Đóng</button>',
+        onMount: function () {
+          document.getElementById('fh-drawer-close').addEventListener('click', App.closeDrawer);
+        }
+      });
+
+      try {
+        var res = await apiJson('/forecasts/' + forecastId);
+        var f = res.forecast;
+        var details = res.details || [];
+
+        App.openDrawer({
+          title: 'Bản dự báo #' + f.id,
+          subtitle: (f.branch_name || 'Toàn chuỗi') + ' · ' + (f.target_label || ''),
+          bodyHtml:
+            '<div class="kv-grid">' +
+              '<div><div class="kv-item-label">Thời điểm tạo</div><div class="kv-item-value num">' + App.escapeHtml(f.created_at || '—') + '</div></div>' +
+              '<div><div class="kv-item-label">Người tạo</div><div class="kv-item-value">' + App.escapeHtml(f.created_by_name || '—') + '</div></div>' +
+              '<div><div class="kv-item-label">Phiên bản mô hình</div><div class="kv-item-value num">' + App.escapeHtml(f.model_version || '—') + '</div></div>' +
+              '<div><div class="kv-item-label">Khoảng dự báo</div><div class="kv-item-value num">' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + '</div></div>' +
+              '<div><div class="kv-item-label">Độ chi tiết</div><div class="kv-item-value">' + App.escapeHtml(f.granularity || '—') + '</div></div>' +
+              '<div><div class="kv-item-label">Tổng nhu cầu dự báo</div><div class="kv-item-value num">' + App.formatDecimal(f.total_predicted || 0, 1) + '</div></div>' +
+            '</div>' +
+            '<h4 style="margin:0 0 10px 0;font-size:14px;">Chi tiết điểm dự báo (' + details.length + ' dòng)</h4>' +
+            (details.length === 0
+              ? App.renderEmptyState('Không có dòng chi tiết nào trong bản dự báo này')
+              : '<div class="table-responsive" style="max-height:420px;overflow-y:auto;"><table class="data-table" style="min-width:440px;"><thead><tr><th>Kỳ / Ngày</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
+                details.map(function (d) {
+                  return '<tr>' +
+                    '<td class="num">' + formatPeriodByGranularity(d.period_date, f.granularity) + '</td>' +
+                    '<td class="num">' + App.escapeHtml(d.product_code || '') + '</td>' +
+                    '<td>' + App.escapeHtml(d.product_name || '') + '</td>' +
+                    '<td class="text-right num fw-600">' + App.formatDecimal(d.predicted_qty || 0, 1) + '</td>' +
+                  '</tr>';
+                }).join('') +
+                '</tbody></table></div>'),
+          footerHtml:
+            '<button type="button" class="btn btn-secondary" id="fh-drawer-close">Đóng</button>' +
+            '<a href="forecast-compare.html?forecast_id=' + f.id + '" class="btn btn-primary">Mở trang so sánh với thực tế</a>',
+          onMount: function () {
+            document.getElementById('fh-drawer-close').addEventListener('click', App.closeDrawer);
+          }
+        });
+      } catch (e) {
+        App.openDrawer({
+          title: 'Bản dự báo #' + forecastId,
+          subtitle: 'Lỗi tải chi tiết',
+          bodyHtml: App.renderAlertBanner('error', e.message || 'Dự báo lỗi hoặc không thể tải chi tiết.'),
+          footerHtml: '<button type="button" class="btn btn-secondary" id="fh-drawer-close">Đóng</button>',
+          onMount: function () {
+            document.getElementById('fh-drawer-close').addEventListener('click', App.closeDrawer);
+          }
+        });
+      }
+    }
+
+    LichSuDuBao();
   }
 
   // =========================================================================

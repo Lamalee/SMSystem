@@ -202,4 +202,203 @@ class DuBaoAIController extends Controller
             'details' => $enrichedDetails,
         ], 201);
     }
+
+    /**
+     * UC-25 — Bước 3 -> 4a: Lấy toàn bộ danh sách lịch sử dự báo đã lưu.
+     * GET /api/forecasts
+     */
+    public function layDuLieuDuBao(Request $request): JsonResponse
+    {
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = max(1, min(50, (int) $request->query('per_page', 10)));
+
+        $result = $this->forecastService->layDanhSachDuBao($page, $perPage);
+
+        return response()->json([
+            'success' => true,
+            'has_data' => count($result['data']) > 0,
+            'message' => count($result['data']) > 0 ? 'Đã tải danh sách lịch sử dự báo.' : 'Chưa có dự báo nào được lưu.',
+            'data' => $result['data'],
+            'meta' => $result['meta'],
+        ], 200);
+    }
+
+    /**
+     * UC-25 — Bước 8 -> 9a: Lọc lịch sử dự báo theo branch_id, product_id, model_version_id, date.
+     * GET /api/forecasts/filter
+     */
+    public function LocDuBao(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'branch_id' => ['nullable', 'string', 'max:20'],
+            'product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'model_version_id' => ['nullable', 'integer', 'exists:model_versions,id'],
+            'granularity' => ['nullable', Rule::in(['DAILY', 'WEEKLY', 'MONTHLY'])],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        if (! empty($validated['branch_id']) && strtoupper($validated['branch_id']) !== 'CHAIN' && ! ctype_digit($validated['branch_id'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tham số chi nhánh không hợp lệ.',
+            ], 422);
+        }
+
+        $page = (int) ($validated['page'] ?? 1);
+        $perPage = (int) ($validated['per_page'] ?? 10);
+
+        $result = $this->forecastService->layDanhSachDuBaoLoc($validated, $page, $perPage);
+
+        return response()->json([
+            'success' => true,
+            'has_data' => count($result['data']) > 0,
+            'message' => count($result['data']) > 0 ? 'Đã lọc danh sách lịch sử dự báo.' : 'Không có bản dự báo nào phù hợp bộ lọc.',
+            'data' => $result['data'],
+            'meta' => $result['meta'],
+        ], 200);
+    }
+
+    /**
+     * UC-25 — Bước 13 -> 14a -> 14c: Xem chi tiết 1 bản dự báo cụ thể kèm toàn bộ forecast_details.
+     * GET /api/forecasts/{id}
+     */
+    public function ChiTietDuBao(int $id): JsonResponse
+    {
+        // 14a. layDuBao()
+        $forecast = $this->forecastService->layDuBao($id);
+        if (! $forecast) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Dự báo lỗi hoặc không tồn tại trong hệ thống.',
+            ], 404);
+        }
+
+        // 14c. layChiTietDuBao()
+        $details = $this->forecastService->layChiTietDuBao($forecast->id);
+        $totalPredicted = round((float) $details->sum('predicted_qty'), 2);
+        $uniqueProducts = $details->pluck('product_id')->unique()->count();
+        $targetLabel = $uniqueProducts === 0
+            ? 'Không có chi tiết'
+            : ($uniqueProducts === 1
+                ? ($details->first()['product_code'] . ' - ' . $details->first()['product_name'])
+                : ($details->pluck('category_name')->unique()->filter()->count() === 1
+                    ? ('Nhóm: ' . $details->first()['category_name'] . ' (' . $uniqueProducts . ' SP)')
+                    : ('Tất cả sản phẩm (' . $uniqueProducts . ' SP)')));
+
+        return response()->json([
+            'success' => true,
+            'forecast' => [
+                'id' => $forecast->id,
+                'created_at' => $forecast->created_at ? $forecast->created_at->format('Y-m-d H:i:s') : null,
+                'branch_id' => $forecast->branch_id,
+                'branch_name' => $forecast->branch ? $forecast->branch->name : 'Toàn chuỗi',
+                'target_label' => $targetLabel,
+                'product_count' => $uniqueProducts,
+                'forecast_from' => $forecast->forecast_from ? $forecast->forecast_from->format('Y-m-d') : null,
+                'forecast_to' => $forecast->forecast_to ? $forecast->forecast_to->format('Y-m-d') : null,
+                'granularity' => $forecast->granularity,
+                'model_version_id' => $forecast->model_version_id,
+                'model_version' => $forecast->modelVersion?->version ?? '—',
+                'created_by_name' => $forecast->creator?->full_name ?? '—',
+                'status' => $forecast->status,
+                'total_predicted' => $totalPredicted,
+                'details_count' => $details->count(),
+            ],
+            'details' => $details->values()->all(),
+        ], 200);
+    }
+
+    /**
+     * UC-24 — Bước 13 -> 14a -> 14c -> 14e -> 14f: Kiểm chứng & so sánh dự báo với doanh thu thực tế.
+     * GET /api/forecasts/{id}/compare
+     */
+    public function LayDuLieuKiemChungDB(int $id): JsonResponse
+    {
+        $forecast = $this->forecastService->layDuBao($id);
+        if (! $forecast) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không tìm thấy bản dự báo cần kiểm chứng.',
+            ], 404);
+        }
+
+        // 14c. layChiTietDuBao()
+        $details = $this->forecastService->layChiTietDuBao($forecast->id);
+        if ($details->isEmpty()) {
+            return response()->json([
+                'success' => true,
+                'has_actual' => false,
+                'message' => 'Thiếu dữ liệu chi tiết dự báo để so sánh.',
+                'forecast' => [
+                    'id' => $forecast->id,
+                    'branch_id' => $forecast->branch_id,
+                    'branch_name' => $forecast->branch ? $forecast->branch->name : 'Toàn chuỗi',
+                    'model_version' => $forecast->modelVersion?->version ?? '—',
+                    'granularity' => $forecast->granularity,
+                    'forecast_from' => $forecast->forecast_from?->format('Y-m-d'),
+                    'forecast_to' => $forecast->forecast_to?->format('Y-m-d'),
+                    'created_at' => $forecast->created_at?->format('Y-m-d H:i:s'),
+                ],
+                'evaluation' => null,
+                'chart_series' => [],
+                'rows' => [],
+            ], 200);
+        }
+
+        // 14a. layDoanhThuThucTe()
+        $productIds = $details->pluck('product_id')->unique()->values()->all();
+        $actualSales = $this->forecastService->layDoanhThuThucTe($forecast, $productIds);
+
+        // 14e. tinhChenhLech()
+        $comparison = $this->forecastService->tinhChenhLech($forecast, $details, $actualSales);
+
+        $forecastSummary = [
+            'id' => $forecast->id,
+            'branch_id' => $forecast->branch_id,
+            'branch_name' => $forecast->branch ? $forecast->branch->name : 'Toàn chuỗi',
+            'model_version' => $forecast->modelVersion?->version ?? '—',
+            'granularity' => $forecast->granularity,
+            'forecast_from' => $forecast->forecast_from?->format('Y-m-d'),
+            'forecast_to' => $forecast->forecast_to?->format('Y-m-d'),
+            'created_at' => $forecast->created_at?->format('Y-m-d H:i:s'),
+        ];
+
+        // 15.1 Không có dữ liệu thực tế -> không ghi bản ghi rác vào forecast_evaluations
+        if (empty($comparison['has_actual'])) {
+            return response()->json([
+                'success' => true,
+                'has_actual' => false,
+                'message' => 'Thiếu dữ liệu bán hàng thực tế trong kỳ dự báo để so sánh.',
+                'forecast' => $forecastSummary,
+                'evaluation' => null,
+                'chart_series' => $comparison['chart_series'],
+                'rows' => $comparison['rows'],
+            ], 200);
+        }
+
+        // 14f. SaveKiemChung() -> lưu kết quả đánh giá vào bảng forecast_evaluations
+        $savedEval = $this->forecastService->SaveKiemChung($forecast->id, $comparison['metrics']);
+
+        return response()->json([
+            'success' => true,
+            'has_actual' => true,
+            'message' => 'Kiểm chứng dự báo thành công và đã lưu kết quả đánh giá.',
+            'forecast' => $forecastSummary,
+            'evaluation' => [
+                'id' => $savedEval->id,
+                'forecast_id' => $savedEval->forecast_id,
+                'evaluated_at' => $savedEval->evaluated_at?->format('Y-m-d H:i:s'),
+                'mae' => (float) $savedEval->mae,
+                'rmse' => (float) $savedEval->rmse,
+                'r2' => (float) $savedEval->r2,
+                'mape' => $comparison['metrics']['mape'],
+                'n_samples' => (int) $savedEval->n_samples,
+            ],
+            'chart_series' => $comparison['chart_series'],
+            'rows' => $comparison['rows'],
+        ], 200);
+    }
 }

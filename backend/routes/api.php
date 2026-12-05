@@ -108,9 +108,13 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::patch('/versions/{id}/activate', [DuBaoAIController::class, 'ChayModel']);
         });
 
-        // ĐỢT 5: UC-22 Dự báo nhu cầu tiêu thụ bằng AI
+        // ĐỢT 5: UC-22 Dự báo nhu cầu tiêu thụ, UC-25 Lịch sử dự báo, UC-24 So sánh với thực tế
         Route::prefix('forecasts')->group(function () {
             Route::get('/meta', [DuBaoAIController::class, 'getForecastMeta']);
+            Route::get('/', [DuBaoAIController::class, 'layDuLieuDuBao']);
+            Route::get('/filter', [DuBaoAIController::class, 'LocDuBao']);
+            Route::get('/{id}', [DuBaoAIController::class, 'ChiTietDuBao'])->whereNumber('id');
+            Route::get('/{id}/compare', [DuBaoAIController::class, 'LayDuLieuKiemChungDB'])->whereNumber('id');
             Route::post('/', [DuBaoAIController::class, 'layDuBaoTieuThu']);
         });
     });
