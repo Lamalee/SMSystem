@@ -33,6 +33,7 @@
         <ul class="landing-nav-links">
           <li><a href="#tong-quan">Tổng quan</a></li>
           <li><a href="#tinh-nang">Tính năng</a></li>
+          <li><a href="#quy-trinh">Quy trình</a></li>
           <li><a href="#phan-quyen">Phân quyền</a></li>
           <li><a href="#loi-ich">Lợi ích</a></li>
         </ul>
@@ -47,33 +48,40 @@
     </div>
   </header>
 
-  <!-- Phần Hero Banner giới thiệu tổng quan -->
+  <!-- Phần Hero Banner giới thiệu tổng quan (Nền siêu thị mờ + lưới động + khung xem trước Dashboard AI) -->
   <main>
-    <section class="landing-hero anim-fade-up" id="tong-quan">
-      <div class="hero-pill">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-        <span>Hệ thống Quản lý Bán lẻ Thế hệ Mới</span>
-      </div>
+    <div class="landing-hero-stage" id="tong-quan">
+      <div class="hero-bg-photo" aria-hidden="true"></div>
+      <div class="hero-bg-grid" aria-hidden="true"></div>
+      <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+      <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
 
-      <h1 class="hero-title">
-        Quản lý Chuỗi Cửa hàng &amp; Dự báo Nhập hàng <span class="highlight">Thông minh</span>
-      </h1>
+      <section class="landing-hero anim-fade-up">
+        <div class="hero-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Hệ thống Quản lý Bán lẻ Thế hệ Mới</span>
+        </div>
 
-      <p class="hero-desc">
-        S_Market hỗ trợ chủ cửa hàng và người quản lý nắm bắt toàn diện tình hình kinh doanh: Kiểm soát chặt chẽ <strong>hạn sử dụng từng lô hàng</strong>, theo dõi doanh thu theo thời gian thực và <strong>tự động gợi ý lượng hàng cần nhập</strong> để tối ưu dòng vốn.
-      </p>
+        <h1 class="hero-title">
+          Quản lý Chuỗi Cửa hàng &amp; Dự báo Nhập hàng <span class="highlight">Thông minh</span>
+        </h1>
 
-      <div class="hero-cta-group">
-        <a href="login.html" class="btn-hero-primary" id="hero-primary-btn">
-          <span>Đăng nhập hệ thống</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-        </a>
-        <a href="#tinh-nang" class="btn-hero-secondary">
-          <span>Khám phá tính năng</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-        </a>
-      </div>
-    </section>
+        <p class="hero-desc">
+          S_Market hỗ trợ chủ cửa hàng và quản lý chuỗi nắm bắt toàn diện tình hình kinh doanh: Kiểm soát chặt chẽ <strong>hạn sử dụng từng lô hàng</strong>, theo dõi doanh thu theo thời gian thực và <strong>tự động gợi ý lượng hàng cần nhập</strong> tối ưu dòng vốn.
+        </p>
+
+        <div class="hero-cta-group">
+          <a href="login.html" class="btn-hero-primary" id="hero-primary-btn">
+            <span>Đăng nhập hệ thống</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </a>
+          <a href="#tinh-nang" class="btn-hero-secondary">
+            <span>Khám phá tính năng</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+          </a>
+        </div>
+      </section>
+    </div>
 
     <!-- Section: Các tính năng chính phục vụ người dùng -->
     <section class="landing-section anim-fade-up anim-delay-1" id="tinh-nang">
@@ -138,6 +146,58 @@
             <span class="feature-badge">Tối ưu chi phí</span>
             <span class="feature-badge">Ngăn ngừa đứt hàng</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section: Quy trình vận hành 3 bước -->
+    <section class="landing-section" id="quy-trinh">
+      <div class="section-header">
+        <div class="section-tag">Quy trình khép kín</div>
+        <h2 class="section-title">Vận hành chuỗi cửa hàng chỉ với 3 bước</h2>
+        <p class="section-desc">Từ khâu nhập dữ liệu tại từng chi nhánh đến kế hoạch nhập hàng tối ưu cho toàn hệ thống.</p>
+      </div>
+
+      <div class="workflow-grid">
+        <div class="workflow-step">
+          <div class="workflow-step-top">
+            <span class="workflow-num">01</span>
+            <div class="workflow-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+          </div>
+          <h3>Nhập dữ liệu bán &amp; kho</h3>
+          <p>Chủ chi nhánh tải tệp CSV nhập kho theo lô (kèm hạn sử dụng) và dữ liệu bán hàng. Hệ thống tự kiểm tra hợp lệ 100% trước khi lưu.</p>
+        </div>
+
+        <div class="workflow-connector" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </div>
+
+        <div class="workflow-step">
+          <div class="workflow-step-top">
+            <span class="workflow-num">02</span>
+            <div class="workflow-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </div>
+          </div>
+          <h3>Cảnh báo &amp; Phân tích</h3>
+          <p>Tự động phát hiện lô cận hạn, hàng sắp hết tồn và tổng hợp doanh thu, lợi nhuận, nhóm sản phẩm bán chạy/chậm theo từng chi nhánh.</p>
+        </div>
+
+        <div class="workflow-connector" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </div>
+
+        <div class="workflow-step">
+          <div class="workflow-step-top">
+            <span class="workflow-num">03</span>
+            <div class="workflow-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </div>
+          </div>
+          <h3>Dự báo &amp; Gợi ý nhập hàng</h3>
+          <p>Dự báo nhu cầu tiêu thụ kỳ tới, trừ tồn kho khả dụng (loại trừ lô &le; 7 ngày) và gửi đề xuất nhập bổ sung kèm giải thích xuống chi nhánh.</p>
         </div>
       </div>
     </section>
@@ -305,6 +365,24 @@
           bottomBtn.href = dashUrl;
           bottomBtn.querySelector('span').textContent = 'Vào Bàn làm việc của bạn';
         }
+      }
+
+      // Hiệu ứng xuất hiện mượt khi cuộn trang (Scroll Reveal)
+      var revealTargets = document.querySelectorAll('.feature-card, .workflow-step, .role-card, .cta-box, .section-header');
+      if ('IntersectionObserver' in window && revealTargets.length) {
+        revealTargets.forEach(function (el, idx) {
+          el.classList.add('reveal-on-scroll');
+          el.style.transitionDelay = ((idx % 4) * 70) + 'ms';
+        });
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        revealTargets.forEach(function (el) { io.observe(el); });
       }
     })();
   </script>
