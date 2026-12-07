@@ -136,7 +136,21 @@ Khi một dòng dữ liệu vi phạm bất kỳ quy tắc validate nào nêu tr
 
 ---
 
-## 5. Bảng Tổng Hợp Mã Lỗi Chuẩn (Error Codes Reference)
+## 5. Bộ Dữ Liệu Mẫu & Kiểm Thử
+
+Các file dưới đây nằm trong `docs/database/import_templates/` và dùng để thử chức năng xem trước import:
+
+| File | Luồng | Mục đích |
+|---|---|---|
+| `01_storage_hop_le.csv` | Nhập kho | Dữ liệu kho hợp lệ |
+| `02_storage_co_loi.csv` | Nhập kho | Kiểm tra mã sản phẩm không tồn tại, ngày hết hạn trống và số lượng âm |
+| `03_sales_hop_le.csv` | Bán hàng | Dữ liệu bán hàng hợp lệ |
+| `04_sales_co_loi.csv` | Bán hàng | Kiểm tra ngày bán tương lai, số lượng bằng 0 và mã sản phẩm không tồn tại |
+| `05_sales_doi_chieu_uc24.csv` | Bán hàng | Dữ liệu bán hàng dùng để đối chiếu UC-24 |
+
+`01_storage_hop_le.csv` đến `04_sales_co_loi.csv` là dữ liệu kiểm thử, không phải dữ liệu production. File đối chiếu UC-24 có ngày 01–06/12/2026; chỉ import được khi ngày chạy không trước các ngày bán này. Các file nhập kho dùng cấu trúc 5 cột mà backend hiện tại đọc: `product_code,batch_code,import_date,expiry_date,qty_remaining`.
+
+## 6. Bảng Tổng Hợp Mã Lỗi Chuẩn (Error Codes Reference)
 
 | Mã lỗi (`error_code`) | Áp dụng cho | Diễn giải nguyên nhân |
 |---|---|---|

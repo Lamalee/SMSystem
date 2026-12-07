@@ -1,0 +1,4 @@
+product_code,batch_code,import_date,expiry_date,qty_remaining
+SP999,MT-ERR-01,2026-12-07,2027-05-01,10
+SP001,MT-ERR-02,2026-12-07,,20
+SP002,MT-ERR-03,2026-12-07,2027-05-01,-5
