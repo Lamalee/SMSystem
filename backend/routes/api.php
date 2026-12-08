@@ -62,8 +62,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/branch/alerts', [CanhBaoTonKhoController::class, 'GetCanhBao']);
         Route::get('/products/{productId}/lots', [TonKhoChiNhanhController::class, 'LayChiTietLoHang']);
 
-        // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu)
-        Route::patch('/settings/{productId}', [CanhBaoTonKhoController::class, 'CapNhatNguongCanhBao']);
+        // Cài đặt ngưỡng cảnh báo linh hoạt (cận date & tồn tối thiểu) - Chỉ Chủ chi nhánh được điều chỉnh
+        Route::patch('/settings/{productId}', [CanhBaoTonKhoController::class, 'CapNhatNguongCanhBao'])
+            ->middleware('role:BRANCH_OWNER');
 
         // Toàn chuỗi (UC-14, UC-15) - Chỉ dành cho Quản lý chuỗi
         Route::middleware('role:CHAIN_MANAGER')->group(function () {

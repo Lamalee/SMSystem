@@ -255,6 +255,15 @@ class Batch2And3ApiTest extends TestCase
             'min_stock' => 25,
             'expiry_warning_days' => 20,
         ]);
+
+        // Quản lý chuỗi chỉ được xem, không được điều chỉnh ngưỡng cảnh báo (403)
+        $this->actingAs($this->chainManager, 'sanctum')
+            ->patchJson("/api/inventory/settings/{$this->product1->id}", [
+                'min_stock' => 99,
+                'expiry_warning_days' => 30,
+                'branch_id' => $this->branch->id,
+            ])
+            ->assertStatus(403);
     }
 
     /**

@@ -97,58 +97,59 @@
       var lotsHtml = lots.length === 0
         ? App.renderEmptyState('Chưa có lô hàng nào trong kho', 'Hãy thực hiện Import nhập hàng để ghi nhận các lô hàng vào kho.')
         : '<div class="table-responsive"><table class="data-table" style="min-width:540px;"><thead><tr>' +
-            (!branchIdOrNull && isChain ? '<th>Chi nhánh</th>' : '') +
-            '<th>Mã lô</th><th>Ngày nhập</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Tình trạng</th>' +
-          '</tr></thead><tbody>' +
-          lots.map(function (l) {
-            var daysLeft = l.days_until_expiry;
-            var cls = 'status-success';
-            var txt = 'An toàn';
-            var daysDisplay = 'Không HSD';
+        (!branchIdOrNull && isChain ? '<th>Chi nhánh</th>' : '') +
+        '<th>Mã lô</th><th>Ngày nhập</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Tình trạng</th>' +
+        '</tr></thead><tbody>' +
+        lots.map(function (l) {
+          var daysLeft = l.days_until_expiry;
+          var cls = 'status-success';
+          var txt = 'An toàn';
+          var daysDisplay = 'Không HSD';
 
-            if (daysLeft !== null && daysLeft !== undefined) {
-              daysDisplay = daysLeft < 0 ? ('Quá hạn ' + Math.abs(daysLeft) + ' ngày') : (daysLeft + ' ngày');
-              if (daysLeft < 0) {
-                cls = 'status-danger';
-                txt = 'Hết hạn';
-              } else if (daysLeft <= warningThreshold) {
-                cls = daysLeft <= 7 ? 'status-danger' : 'status-warning';
-                txt = daysLeft <= 7 ? 'Khẩn cấp' : ('Cận hạn (' + daysLeft + 'd)');
-              }
+          if (daysLeft !== null && daysLeft !== undefined) {
+            daysDisplay = daysLeft < 0 ? ('Quá hạn ' + Math.abs(daysLeft) + ' ngày') : (daysLeft + ' ngày');
+            if (daysLeft < 0) {
+              cls = 'status-danger';
+              txt = 'Hết hạn';
+            } else if (daysLeft <= warningThreshold) {
+              cls = daysLeft <= 7 ? 'status-danger' : 'status-warning';
+              txt = daysLeft <= 7 ? 'Khẩn cấp' : ('Cận hạn (' + daysLeft + 'd)');
             }
+          }
 
-            return '<tr>' +
-              (!branchIdOrNull && isChain ? '<td>' + App.escapeHtml(l.branch_name) + '</td>' : '') +
-              '<td class="num">' + App.escapeHtml(l.code) + '</td>' +
-              '<td class="num">' + (l.import_date ? App.formatDate(l.import_date) : '—') + '</td>' +
-              '<td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td>' +
-              '<td class="text-right num fw-600">' + App.formatNumber(l.qty_remaining) + '</td>' +
-              '<td class="text-right num">' + App.escapeHtml(daysDisplay) + '</td>' +
-              '<td><span class="status-tag ' + cls + '">' + App.escapeHtml(txt) + '</span></td>' +
+          return '<tr>' +
+            (!branchIdOrNull && isChain ? '<td>' + App.escapeHtml(l.branch_name) + '</td>' : '') +
+            '<td class="num">' + App.escapeHtml(l.code) + '</td>' +
+            '<td class="num">' + (l.import_date ? App.formatDate(l.import_date) : '—') + '</td>' +
+            '<td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td>' +
+            '<td class="text-right num fw-600">' + App.formatNumber(l.qty_remaining) + '</td>' +
+            '<td class="text-right num">' + App.escapeHtml(daysDisplay) + '</td>' +
+            '<td><span class="status-tag ' + cls + '">' + App.escapeHtml(txt) + '</span></td>' +
             '</tr>';
-          }).join('') +
-          '</tbody></table></div>';
+        }).join('') +
+        '</tbody></table></div>';
 
-      var settingsBox =
-        '<div style="background:var(--bg-subtle);padding:14px;border-radius:var(--radius-md);margin-bottom:16px;border:1px solid var(--border-color);border-left:4px solid #62A7EA;">' +
+      var settingsBox = isChain
+        ? '<div style="background:var(--bg-subtle);padding:12px 14px;border-radius:var(--radius-md);margin-bottom:16px;border:1px solid var(--border-color);border-left:4px solid #62A7EA;">' +
+            '<div style="font-size:13px;"><strong>Ngưỡng cảnh báo đang áp dụng:</strong> Tồn tối thiểu <span class="num fw-600">' + prod.min_stock + ' ' + App.escapeHtml(prod.unit) + '</span> · Báo trước hết hạn <span class="num fw-600">' + warningThreshold + ' ngày</span></div>' +
+          '</div>'
+        : '<div style="background:var(--bg-subtle);padding:14px;border-radius:var(--radius-md);margin-bottom:16px;border:1px solid var(--border-color);border-left:4px solid #62A7EA;">' +
           '<div style="font-weight:600;margin-bottom:8px;font-size:13px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">' +
-            '<span>⚙️ Cài đặt ngưỡng cảnh báo ' + (branchIdOrNull ? 'chi nhánh' : 'mặc định toàn chuỗi') + '</span>' +
-            '<span style="font-size:11px;color:var(--text-muted);">(Hiện tại: Tồn &ge; ' + prod.min_stock + ', Cận date &le; ' + warningThreshold + ' ngày)</span>' +
+          '<span>Cài đặt ngưỡng cảnh báo chi nhánh</span>' +
+          '<span style="font-size:11px;color:var(--text-muted);">(Hiện tại: Tồn &ge; ' + prod.min_stock + ', Cận date &le; ' + warningThreshold + ' ngày)</span>' +
           '</div>' +
           '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">' +
-            (branchIdOrNull
-              ? '<div style="flex:1;min-width:140px;">' +
-                  '<label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Tồn tối thiểu (' + App.escapeHtml(prod.unit) + ')</label>' +
-                  '<input type="number" id="drawer-min-stock" class="form-control" value="' + prod.min_stock + '" min="0" style="height:36px;font-size:13px;">' +
-                '</div>'
-              : '') +
-            '<div style="flex:1;min-width:140px;">' +
-              '<label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Báo trước hết hạn (Ngày)</label>' +
-              '<input type="number" id="drawer-exp-days" class="form-control" value="' + warningThreshold + '" min="1" max="365" style="height:36px;font-size:13px;">' +
-            '</div>' +
-            '<button type="button" class="btn btn-primary btn-sm" id="drawer-save-setting-btn" style="height:36px;white-space:nowrap;">Lưu cài đặt</button>' +
+          '<div style="flex:1;min-width:140px;">' +
+          '<label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Tồn tối thiểu (' + App.escapeHtml(prod.unit) + ')</label>' +
+          '<input type="number" id="drawer-min-stock" class="form-control" value="' + prod.min_stock + '" min="0" style="height:36px;font-size:13px;">' +
           '</div>' +
-        '</div>';
+          '<div style="flex:1;min-width:140px;">' +
+          '<label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Báo trước hết hạn (Ngày)</label>' +
+          '<input type="number" id="drawer-exp-days" class="form-control" value="' + warningThreshold + '" min="1" max="365" style="height:36px;font-size:13px;">' +
+          '</div>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="drawer-save-setting-btn" style="height:36px;white-space:nowrap;">Lưu cài đặt</button>' +
+          '</div>' +
+          '</div>';
 
       App.openDrawer({
         title: prod.name,
@@ -156,14 +157,14 @@
         bodyHtml:
           settingsBox +
           '<div class="kv-grid">' +
-            '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(prod.code) + '</div></div>' +
-            '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(prod.unit) + '</div></div>' +
-            '<div><div class="kv-item-label">Tổng tồn kho</div><div class="kv-item-value num">' + App.formatNumber(summary.total_stock || 0) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
-            '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatNumber(summary.usable_stock || 0) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
-            '<div><div class="kv-item-label">Định mức tối thiểu</div><div class="kv-item-value num">' + App.formatNumber(prod.min_stock) + '</div></div>' +
-            '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value">' + statusTag + '</div></div>' +
-            '<div><div class="kv-item-label">Giá vốn / Giá bán</div><div class="kv-item-value num">' + App.formatVND(prod.cost_price) + ' / ' + App.formatVND(prod.sale_price) + '</div></div>' +
-            '<div><div class="kv-item-label">Lô sắp hết hạn (&le; ' + warningThreshold + 'd)</div><div class="kv-item-value num">' + (summary.near_expiry_lot_count || 0) + ' / ' + lots.length + ' lô</div></div>' +
+          '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(prod.code) + '</div></div>' +
+          '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(prod.unit) + '</div></div>' +
+          '<div><div class="kv-item-label">Tổng tồn kho</div><div class="kv-item-value num">' + App.formatNumber(summary.total_stock || 0) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
+          '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatNumber(summary.usable_stock || 0) + ' ' + App.escapeHtml(prod.unit) + '</div></div>' +
+          '<div><div class="kv-item-label">Định mức tối thiểu</div><div class="kv-item-value num">' + App.formatNumber(prod.min_stock) + '</div></div>' +
+          '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value">' + statusTag + '</div></div>' +
+          '<div><div class="kv-item-label">Giá vốn / Giá bán</div><div class="kv-item-value num">' + App.formatVND(prod.cost_price) + ' / ' + App.formatVND(prod.sale_price) + '</div></div>' +
+          '<div><div class="kv-item-label">Lô sắp hết hạn (&le; ' + warningThreshold + 'd)</div><div class="kv-item-value num">' + (summary.near_expiry_lot_count || 0) + ' / ' + lots.length + ' lô</div></div>' +
           '</div>' +
           '<h4 style="margin:0 0 10px 0;font-size:14px;">Danh sách lô hàng hiện có (' + lots.length + ' lô)</h4>' +
           lotsHtml
@@ -232,20 +233,20 @@
   function renderStructuredAiBox(title, sections) {
     return (
       '<div class="ai-box">' +
-        '<div class="ai-box-header">' +
-          '<span class="ai-box-title">' + App.escapeHtml(title) + '</span>' +
-          '<span class="status-tag status-info">Phân tích tổng hợp</span>' +
-        '</div>' +
-        '<div class="ai-sections-grid">' +
-          sections.map(function (sec) {
-            return (
-              '<div class="ai-section-block">' +
-                '<div class="ai-section-label">' + App.escapeHtml(sec.label) + '</div>' +
-                '<div class="ai-section-text">' + App.escapeHtml(sec.text) + '</div>' +
-              '</div>'
-            );
-          }).join('') +
-        '</div>' +
+      '<div class="ai-box-header">' +
+      '<span class="ai-box-title">' + App.escapeHtml(title) + '</span>' +
+      '<span class="status-tag status-info">Phân tích tổng hợp</span>' +
+      '</div>' +
+      '<div class="ai-sections-grid">' +
+      sections.map(function (sec) {
+        return (
+          '<div class="ai-section-block">' +
+          '<div class="ai-section-label">' + App.escapeHtml(sec.label) + '</div>' +
+          '<div class="ai-section-text">' + App.escapeHtml(sec.text) + '</div>' +
+          '</div>'
+        );
+      }).join('') +
+      '</div>' +
       '</div>'
     );
   }
@@ -263,29 +264,29 @@
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div>' +
-          '<h2>' + (isChain ? 'Tổng quan vận hành toàn chuỗi' : 'Tổng quan ' + App.escapeHtml(ctx.user.branch_name || App.getBranchName(ctx.user.branch_id))) + '</h2>' +
-          '<p>Tổng hợp số liệu bán hàng và tồn kho theo lô (tính đến ' + App.formatDate(today) + ').</p>' +
-        '</div>' +
-        '<div class="segmented" id="dash-quick-range">' +
-          '<button type="button" data-days="7">7 ngày</button>' +
-          '<button type="button" data-days="30" class="active">30 ngày</button>' +
-          '<button type="button" data-days="90">90 ngày</button>' +
-        '</div>' +
+      '<div>' +
+      '<h2>' + (isChain ? 'Tổng quan vận hành toàn chuỗi' : 'Tổng quan ' + App.escapeHtml(ctx.user.branch_name || App.getBranchName(ctx.user.branch_id))) + '</h2>' +
+      '<p>Tổng hợp số liệu bán hàng và tồn kho theo lô (tính đến ' + App.formatDate(today) + ').</p>' +
+      '</div>' +
+      '<div class="segmented" id="dash-quick-range">' +
+      '<button type="button" data-days="7">7 ngày</button>' +
+      '<button type="button" data-days="30" class="active">30 ngày</button>' +
+      '<button type="button" data-days="90">90 ngày</button>' +
+      '</div>' +
       '</div>' +
       '<div class="filter-bar">' +
-        (isChain
-          ? '<div class="form-group"><label class="form-label" for="dash-branch">Phạm vi chi nhánh</label><select class="form-control" id="dash-branch"><option value="">Toàn chuỗi</option></select></div>'
-          : '') +
-        '<div class="form-group"><label class="form-label" for="dash-from">Từ ngày</label><input type="date" class="form-control" id="dash-from" value="' + defaultFrom + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="dash-to">Đến ngày</label><input type="date" class="form-control" id="dash-to" value="' + defaultTo + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="dash-cat">Nhóm hàng</label><select class="form-control" id="dash-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="dash-prod">Sản phẩm</label><select class="form-control" id="dash-prod"><option value="">Tất cả sản phẩm</option></select></div>' +
-        '<button type="button" class="btn btn-primary" id="dash-apply-btn">Áp dụng bộ lọc</button>' +
+      (isChain
+        ? '<div class="form-group"><label class="form-label" for="dash-branch">Phạm vi chi nhánh</label><select class="form-control" id="dash-branch"><option value="">Toàn chuỗi</option></select></div>'
+        : '') +
+      '<div class="form-group"><label class="form-label" for="dash-from">Từ ngày</label><input type="date" class="form-control" id="dash-from" value="' + defaultFrom + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="dash-to">Đến ngày</label><input type="date" class="form-control" id="dash-to" value="' + defaultTo + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="dash-cat">Nhóm hàng</label><select class="form-control" id="dash-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="dash-prod">Sản phẩm</label><select class="form-control" id="dash-prod"><option value="">Tất cả sản phẩm</option></select></div>' +
+      '<button type="button" class="btn btn-primary" id="dash-apply-btn">Áp dụng bộ lọc</button>' +
       '</div>' +
       '<div class="tabs-bar" id="dash-tabs-bar" style="margin-bottom:16px;">' +
-        '<button type="button" class="tab-btn active" data-dash-tab="OVERVIEW">Tổng quan</button>' +
-        '<button type="button" class="tab-btn" data-dash-tab="FINANCE">Tài chính</button>' +
+      '<button type="button" class="tab-btn active" data-dash-tab="OVERVIEW">Tổng quan</button>' +
+      '<button type="button" class="tab-btn" data-dash-tab="FINANCE">Tài chính</button>' +
       '</div>' +
       '<div id="dash-error-slot"></div>' +
       '<div id="dash-body-slot"><div class="skeleton-block">Đang tải dữ liệu tổng quan từ hệ thống...</div></div>';
@@ -470,112 +471,112 @@
             var bTotal = bLow + bExp;
             return (
               '<div style="padding:10px 14px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:var(--bg-subtle);display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
-                '<div><div class="fw-600">' + App.escapeHtml(bName) + '</div><div class="text-muted" style="font-size:12px;">Tồn thấp: ' + bLow + ' · Cận/hết hạn: ' + bExp + '</div></div>' +
-                '<span class="status-tag ' + (bTotal > 5 ? 'status-danger' : (bTotal > 0 ? 'status-warning' : 'status-success')) + '">' + bTotal + ' cảnh báo</span>' +
+              '<div><div class="fw-600">' + App.escapeHtml(bName) + '</div><div class="text-muted" style="font-size:12px;">Tồn thấp: ' + bLow + ' · Cận/hết hạn: ' + bExp + '</div></div>' +
+              '<span class="status-tag ' + (bTotal > 5 ? 'status-danger' : (bTotal > 0 ? 'status-warning' : 'status-success')) + '">' + bTotal + ' cảnh báo</span>' +
               '</div>'
             );
           }).join('');
 
           branchAlertCardHtml =
             '<div class="grid-2 mt-16">' +
-              '<div class="card">' +
-                '<div class="card-header"><h3 class="card-title">Doanh thu theo chi nhánh</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-                '<div class="chart-box-sm"><canvas id="dash-branch-chart"></canvas></div>' +
-              '</div>' +
-              '<div class="card">' +
-                '<div class="card-header">' +
-                  '<h3 class="card-title">Cảnh báo toàn chuỗi theo chi nhánh</h3>' +
-                  '<a href="alerts.html" style="font-size:13px;font-weight:600;">Xem tất cả</a>' +
-                '</div>' +
-                '<div style="display:grid;gap:8px;">' + (branchCards || '<div class="text-muted">Chưa có chi nhánh hoạt động.</div>') + '</div>' +
-              '</div>' +
+            '<div class="card">' +
+            '<div class="card-header"><h3 class="card-title">Doanh thu theo chi nhánh</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+            '<div class="chart-box-sm"><canvas id="dash-branch-chart"></canvas></div>' +
+            '</div>' +
+            '<div class="card">' +
+            '<div class="card-header">' +
+            '<h3 class="card-title">Cảnh báo toàn chuỗi theo chi nhánh</h3>' +
+            '<a href="alerts.html" style="font-size:13px;font-weight:600;">Xem tất cả</a>' +
+            '</div>' +
+            '<div style="display:grid;gap:8px;">' + (branchCards || '<div class="text-muted">Chưa có chi nhánh hoạt động.</div>') + '</div>' +
+            '</div>' +
             '</div>';
         } else {
           branchAlertCardHtml =
             '<div class="card mt-16">' +
-              '<div class="card-header">' +
-                '<div><h3 class="card-title">Tình trạng tồn kho &amp; cảnh báo tại chi nhánh</h3><div class="card-subtitle">Cập nhật trực tiếp ngày ' + App.formatDate(today) + '</div></div>' +
-                '<div style="display:flex;gap:8px;">' +
-                  '<a href="inventory.html" class="btn btn-secondary btn-sm">Theo dõi tồn kho</a>' +
-                  '<a href="alerts.html" class="btn btn-secondary btn-sm">Xem cảnh báo</a>' +
-                '</div>' +
-              '</div>' +
-              '<div class="kv-grid" style="margin-bottom:0;">' +
-                '<div><div class="kv-item-label">Sản phẩm đang quản lý</div><div class="kv-item-value num">' + App.formatNumber(c.managedProductsCount) + ' mặt hàng</div></div>' +
-                '<div><div class="kv-item-label">Sản phẩm tồn thấp</div><div class="kv-item-value num">' + c.lowStockList.length + ' sản phẩm</div></div>' +
-                '<div><div class="kv-item-label">Lô cận hạn &amp; quá hạn</div><div class="kv-item-value num">' + c.nearExpiryList.length + ' lô (' + c.urgentCount + ' khẩn cấp &le; 7 ngày)</div></div>' +
-                '<div><div class="kv-item-label">Giá trị hàng cận / quá hạn</div><div class="kv-item-value num">' + App.formatVND(riskValue) + '</div></div>' +
-              '</div>' +
+            '<div class="card-header">' +
+            '<div><h3 class="card-title">Tình trạng tồn kho &amp; cảnh báo tại chi nhánh</h3><div class="card-subtitle">Cập nhật trực tiếp ngày ' + App.formatDate(today) + '</div></div>' +
+            '<div style="display:flex;gap:8px;">' +
+            '<a href="inventory.html" class="btn btn-secondary btn-sm">Theo dõi tồn kho</a>' +
+            '<a href="alerts.html" class="btn btn-secondary btn-sm">Xem cảnh báo</a>' +
+            '</div>' +
+            '</div>' +
+            '<div class="kv-grid" style="margin-bottom:0;">' +
+            '<div><div class="kv-item-label">Sản phẩm đang quản lý</div><div class="kv-item-value num">' + App.formatNumber(c.managedProductsCount) + ' mặt hàng</div></div>' +
+            '<div><div class="kv-item-label">Sản phẩm tồn thấp</div><div class="kv-item-value num">' + c.lowStockList.length + ' sản phẩm</div></div>' +
+            '<div><div class="kv-item-label">Lô cận hạn &amp; quá hạn</div><div class="kv-item-value num">' + c.nearExpiryList.length + ' lô (' + c.urgentCount + ' khẩn cấp &le; 7 ngày)</div></div>' +
+            '<div><div class="kv-item-label">Giá trị hàng cận / quá hạn</div><div class="kv-item-value num">' + App.formatVND(riskValue) + '</div></div>' +
+            '</div>' +
             '</div>';
         }
 
         bodySlot.innerHTML =
           '<div class="kpi-strip">' +
-            '<div class="kpi-strip-item"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
-            '<div class="kpi-strip-item"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
-            '<div class="kpi-strip-item"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div>' + formatDeltaHtml(kpi.total_quantity, prevKpi.total_quantity) + '</div>' +
-            '<div class="kpi-strip-item"><div class="kpi-label">Giá trị tồn kho hiện tại</div><div class="kpi-value">' + App.formatVND(c.totalStockValue) + '</div><div class="kpi-delta neutral">' + App.formatNumber(c.totalStock) + ' đơn vị lưu kho</div></div>' +
-            '<div class="kpi-strip-item"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (c.totalAlerts > 0 ? 'text-danger' : '') + '">' + c.totalAlerts + '</div><div class="kpi-delta ' + (c.totalAlerts > 0 ? 'down' : 'up') + '">Tồn thấp: ' + c.lowStockList.length + ' · Cận hạn: ' + c.nearExpiryList.length + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Doanh thu trong kỳ</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div>' + formatDeltaHtml(kpi.total_quantity, prevKpi.total_quantity) + '</div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Giá trị tồn kho hiện tại</div><div class="kpi-value">' + App.formatVND(c.totalStockValue) + '</div><div class="kpi-delta neutral">' + App.formatNumber(c.totalStock) + ' đơn vị lưu kho</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (c.totalAlerts > 0 ? 'text-danger' : '') + '">' + c.totalAlerts + '</div><div class="kpi-delta ' + (c.totalAlerts > 0 ? 'down' : 'up') + '">Tồn thấp: ' + c.lowStockList.length + ' · Cận hạn: ' + c.nearExpiryList.length + '</div></div>' +
           '</div>' +
           (hasSales
             ? '<div class="grid-chart-main">' +
-                '<div class="card">' +
-                  '<div class="card-header">' +
-                    '<div><h3 class="card-title">Xu hướng doanh thu</h3><div class="card-subtitle">' + App.formatDate(c.fromDate) + ' – ' + App.formatDate(c.toDate) + '</div></div>' +
-                    '<div class="segmented" id="dash-sales-gran">' +
-                      '<button type="button" data-gran="DAY"' + (dashState.salesGran === 'DAY' ? ' class="active"' : '') + '>Ngày</button>' +
-                      '<button type="button" data-gran="WEEK"' + (dashState.salesGran === 'WEEK' ? ' class="active"' : '') + '>Tuần</button>' +
-                      '<button type="button" data-gran="MONTH"' + (dashState.salesGran === 'MONTH' ? ' class="active"' : '') + '>Tháng</button>' +
-                    '</div>' +
-                  '</div>' +
-                  '<div class="chart-box"><canvas id="dash-daily-chart"></canvas></div>' +
-                '</div>' +
-                '<div class="card">' +
-                  '<div class="card-header"><h3 class="card-title">Cơ cấu doanh thu theo nhóm hàng</h3></div>' +
-                  '<div class="chart-box"><canvas id="dash-cat-chart"></canvas></div>' +
-                '</div>' +
-              '</div>'
+            '<div class="card">' +
+            '<div class="card-header">' +
+            '<div><h3 class="card-title">Xu hướng doanh thu</h3><div class="card-subtitle">' + App.formatDate(c.fromDate) + ' – ' + App.formatDate(c.toDate) + '</div></div>' +
+            '<div class="segmented" id="dash-sales-gran">' +
+            '<button type="button" data-gran="DAY"' + (dashState.salesGran === 'DAY' ? ' class="active"' : '') + '>Ngày</button>' +
+            '<button type="button" data-gran="WEEK"' + (dashState.salesGran === 'WEEK' ? ' class="active"' : '') + '>Tuần</button>' +
+            '<button type="button" data-gran="MONTH"' + (dashState.salesGran === 'MONTH' ? ' class="active"' : '') + '>Tháng</button>' +
+            '</div>' +
+            '</div>' +
+            '<div class="chart-box"><canvas id="dash-daily-chart"></canvas></div>' +
+            '</div>' +
+            '<div class="card">' +
+            '<div class="card-header"><h3 class="card-title">Cơ cấu doanh thu theo nhóm hàng</h3></div>' +
+            '<div class="chart-box"><canvas id="dash-cat-chart"></canvas></div>' +
+            '</div>' +
+            '</div>'
             : '<div class="card mb-20">' + App.renderEmptyState('Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn', 'Hãy nhập dữ liệu bán hàng hoặc mở rộng khoảng thời gian lọc để xem biểu đồ doanh thu.') + '</div>') +
           branchAlertCardHtml +
           '<div class="grid-2 mt-16">' +
-            '<div class="card">' +
-              '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chạy</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
-              ((!hasSales || c.topFast.length === 0)
-                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
-                : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
-                  c.topFast.map(function (it) {
-                    return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num fw-600">' + App.formatVND(it.revenue) + '</td></tr>';
-                  }).join('') +
-                  '</tbody></table></div>') +
-            '</div>' +
-            '<div class="card">' +
-              '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chậm</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
-              ((!hasSales || c.topSlow.length === 0)
-                ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
-                : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
-                  c.topSlow.map(function (it) {
-                    return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
-                  }).join('') +
-                  '</tbody></table></div>') +
-            '</div>' +
+          '<div class="card">' +
+          '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chạy</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
+          ((!hasSales || c.topFast.length === 0)
+            ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
+            : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
+            c.topFast.map(function (it) {
+              return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num fw-600">' + App.formatVND(it.revenue) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div>') +
+          '</div>' +
+          '<div class="card">' +
+          '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chậm</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
+          ((!hasSales || c.topSlow.length === 0)
+            ? App.renderEmptyState('Chưa có dữ liệu', 'Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn.')
+            : '<div class="table-responsive"><table class="data-table" style="min-width:420px;"><thead><tr><th>Sản phẩm</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th></tr></thead><tbody>' +
+            c.topSlow.map(function (it) {
+              return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '"><td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td><td class="text-right num">' + App.formatNumber(it.total_sold) + '</td><td class="text-right num">' + App.formatVND(it.revenue) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div>') +
+          '</div>' +
           '</div>' +
           '<div class="card mt-16">' +
-            '<div class="card-header"><div><h3 class="card-title">Sản phẩm tồn kho lâu / Nguy cơ dư thừa</h3><div class="card-subtitle">Xếp hạng theo số ngày tồn kho ước tính dựa trên tốc độ bán trong kỳ</div></div><a href="inventory.html" class="btn btn-secondary btn-sm">Mở theo dõi tồn kho</a></div>' +
-            (c.overstockProducts.length === 0
-              ? App.renderEmptyState('Chưa có sản phẩm tồn kho trong phạm vi đã chọn')
-              : '<div class="table-responsive"><table class="data-table"><thead><tr><th>Sản phẩm</th><th>Nhóm hàng</th><th class="text-right">SL tồn</th><th class="text-right">Giá trị tồn</th><th class="text-right">Đã bán trong kỳ</th><th class="text-right">Ngày tồn ước tính</th></tr></thead><tbody>' +
-                c.overstockProducts.map(function (it) {
-                  var daysLbl = Number(it.days_of_stock) >= 999 ? 'Chưa phát sinh bán' : (App.formatDecimal(it.days_of_stock, 1) + ' ngày');
-                  return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '">' +
-                    '<td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td>' +
-                    '<td>' + App.escapeHtml(it.category_name || '') + '</td>' +
-                    '<td class="text-right num">' + App.formatNumber(it.current_stock) + '</td>' +
-                    '<td class="text-right num fw-600">' + App.formatVND(it.stock_value) + '</td>' +
-                    '<td class="text-right num">' + App.formatNumber(it.total_sold) + '</td>' +
-                    '<td class="text-right num"><span class="status-tag ' + (Number(it.days_of_stock) >= 45 ? 'status-warning' : 'status-neutral') + '">' + App.escapeHtml(daysLbl) + '</span></td>' +
-                  '</tr>';
-                }).join('') +
-                '</tbody></table></div>') +
+          '<div class="card-header"><div><h3 class="card-title">Sản phẩm tồn kho lâu / Nguy cơ dư thừa</h3><div class="card-subtitle">Xếp hạng theo số ngày tồn kho ước tính dựa trên tốc độ bán trong kỳ</div></div><a href="inventory.html" class="btn btn-secondary btn-sm">Mở theo dõi tồn kho</a></div>' +
+          (c.overstockProducts.length === 0
+            ? App.renderEmptyState('Chưa có sản phẩm tồn kho trong phạm vi đã chọn')
+            : '<div class="table-responsive"><table class="data-table"><thead><tr><th>Sản phẩm</th><th>Nhóm hàng</th><th class="text-right">SL tồn</th><th class="text-right">Giá trị tồn</th><th class="text-right">Đã bán trong kỳ</th><th class="text-right">Ngày tồn ước tính</th></tr></thead><tbody>' +
+            c.overstockProducts.map(function (it) {
+              var daysLbl = Number(it.days_of_stock) >= 999 ? 'Chưa phát sinh bán' : (App.formatDecimal(it.days_of_stock, 1) + ' ngày');
+              return '<tr class="row-clickable dash-prod-row" data-pid="' + it.product_id + '">' +
+                '<td><div class="fw-600">' + App.escapeHtml(it.product_name || '') + '</div><div class="text-muted num" style="font-size:12px;">' + App.escapeHtml(it.product_code || '') + '</div></td>' +
+                '<td>' + App.escapeHtml(it.category_name || '') + '</td>' +
+                '<td class="text-right num">' + App.formatNumber(it.current_stock) + '</td>' +
+                '<td class="text-right num fw-600">' + App.formatVND(it.stock_value) + '</td>' +
+                '<td class="text-right num">' + App.formatNumber(it.total_sold) + '</td>' +
+                '<td class="text-right num"><span class="status-tag ' + (Number(it.days_of_stock) >= 45 ? 'status-warning' : 'status-neutral') + '">' + App.escapeHtml(daysLbl) + '</span></td>' +
+                '</tr>';
+            }).join('') +
+            '</tbody></table></div>') +
           '</div>';
 
         document.querySelectorAll('#dash-sales-gran button').forEach(function (btn) {
@@ -687,34 +688,34 @@
       var totalProfitCat = c.catBreakdown.reduce(function (s, x) { return s + Number(x.profit || 0); }, 0);
       bodySlot.innerHTML =
         '<div class="kpi-strip">' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Giá vốn hàng bán (COGS)</div><div class="kpi-value">' + App.formatVND(kpi.cost) + '</div>' + formatDeltaHtml(kpi.cost, prevKpi.cost, true) + '</div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Biên lợi nhuận gộp</div><div class="kpi-value">' + App.formatDecimal(kpi.profit_margin || 0, 1) + '%</div>' + formatMarginDeltaHtml(Number(kpi.profit_margin || 0), Number(prevKpi.profit_margin || 0)) + '</div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div>' + formatDeltaHtml(kpi.revenue, prevKpi.revenue) + '</div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Giá vốn hàng bán (COGS)</div><div class="kpi-value">' + App.formatVND(kpi.cost) + '</div>' + formatDeltaHtml(kpi.cost, prevKpi.cost, true) + '</div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div>' + formatDeltaHtml(kpi.profit, prevKpi.profit) + '</div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Biên lợi nhuận gộp</div><div class="kpi-value">' + App.formatDecimal(kpi.profit_margin || 0, 1) + '%</div>' + formatMarginDeltaHtml(Number(kpi.profit_margin || 0), Number(prevKpi.profit_margin || 0)) + '</div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Doanh thu, Giá vốn và Lợi nhuận gộp theo ngày</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-          (hasSales
-            ? '<div class="chart-box"><canvas id="dash-finance-chart"></canvas></div>'
-            : App.renderEmptyState('Chưa có dữ liệu tài chính trong kỳ', 'Hãy nhập dữ liệu bán hàng hoặc mở rộng khoảng thời gian để xem phân tích doanh thu và giá vốn.')) +
+        '<div class="card-header"><h3 class="card-title">Doanh thu, Giá vốn và Lợi nhuận gộp theo ngày</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+        (hasSales
+          ? '<div class="chart-box"><canvas id="dash-finance-chart"></canvas></div>'
+          : App.renderEmptyState('Chưa có dữ liệu tài chính trong kỳ', 'Hãy nhập dữ liệu bán hàng hoặc mở rộng khoảng thời gian để xem phân tích doanh thu và giá vốn.')) +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Hiệu quả biên lợi nhuận theo nhóm hàng</h3><span class="card-subtitle">Xếp hạng theo doanh thu trong kỳ</span></div>' +
-          ((!hasSales || c.catBreakdown.length === 0)
-            ? App.renderEmptyState('Chưa có dữ liệu nhóm hàng')
-            : '<div class="table-responsive"><table class="data-table"><thead><tr><th>Nhóm hàng</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn (COGS)</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên LN gộp</th><th class="text-right">Tỷ trọng LN</th></tr></thead><tbody>' +
-              c.catBreakdown.map(function (cat) {
-                var profShare = totalProfitCat > 0 ? (Number(cat.profit || 0) / totalProfitCat) * 100 : 0;
-                return '<tr>' +
-                  '<td class="fw-600">' + App.escapeHtml(cat.category_name) + '</td>' +
-                  '<td class="text-right num">' + App.formatVND(cat.revenue) + '</td>' +
-                  '<td class="text-right num">' + App.formatVND(cat.cost || (Number(cat.revenue || 0) - Number(cat.profit || 0))) + '</td>' +
-                  '<td class="text-right num fw-600 text-success">' + App.formatVND(cat.profit) + '</td>' +
-                  '<td class="text-right num">' + App.formatDecimal(cat.profit_margin || 0, 1) + '%</td>' +
-                  '<td class="text-right num">' + App.formatDecimal(profShare, 1) + '%</td>' +
-                '</tr>';
-              }).join('') +
-              '</tbody></table></div>') +
+        '<div class="card-header"><h3 class="card-title">Hiệu quả biên lợi nhuận theo nhóm hàng</h3><span class="card-subtitle">Xếp hạng theo doanh thu trong kỳ</span></div>' +
+        ((!hasSales || c.catBreakdown.length === 0)
+          ? App.renderEmptyState('Chưa có dữ liệu nhóm hàng')
+          : '<div class="table-responsive"><table class="data-table"><thead><tr><th>Nhóm hàng</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn (COGS)</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên LN gộp</th><th class="text-right">Tỷ trọng LN</th></tr></thead><tbody>' +
+          c.catBreakdown.map(function (cat) {
+            var profShare = totalProfitCat > 0 ? (Number(cat.profit || 0) / totalProfitCat) * 100 : 0;
+            return '<tr>' +
+              '<td class="fw-600">' + App.escapeHtml(cat.category_name) + '</td>' +
+              '<td class="text-right num">' + App.formatVND(cat.revenue) + '</td>' +
+              '<td class="text-right num">' + App.formatVND(cat.cost || (Number(cat.revenue || 0) - Number(cat.profit || 0))) + '</td>' +
+              '<td class="text-right num fw-600 text-success">' + App.formatVND(cat.profit) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(cat.profit_margin || 0, 1) + '%</td>' +
+              '<td class="text-right num">' + App.formatDecimal(profShare, 1) + '%</td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table></div>') +
         '</div>';
 
       if (hasSales) {
@@ -855,23 +856,23 @@
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div>' +
-          '<h2>' + (isChain ? 'Cảnh báo tồn kho toàn chuỗi' : 'Cảnh báo tồn kho chi nhánh') + '</h2>' +
-          '<p>Theo dõi các mặt hàng dưới ngưỡng tồn tối thiểu và lô hàng sắp hết hạn đã thiết lập cho từng sản phẩm.</p>' +
-        '</div>' +
+      '<div>' +
+      '<h2>' + (isChain ? 'Cảnh báo tồn kho toàn chuỗi' : 'Cảnh báo tồn kho chi nhánh') + '</h2>' +
+      '<p>Theo dõi các mặt hàng dưới ngưỡng tồn tối thiểu và lô hàng sắp hết hạn đã thiết lập cho từng sản phẩm.</p>' +
+      '</div>' +
       '</div>' +
       '<div class="kpi-grid" id="alerts-kpi-grid"></div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="alert-search">Tìm kiếm</label><input type="text" class="form-control" id="alert-search" placeholder="Mã SP, tên sản phẩm hoặc mã lô..."></div>' +
-        (isChain
-          ? '<div class="form-group"><label class="form-label" for="alert-branch-filter">Chi nhánh</label><select class="form-control" id="alert-branch-filter"><option value="">Tất cả chi nhánh</option></select></div>'
-          : '') +
-        '<div class="form-group"><label class="form-label" for="alert-severity-filter">Mức độ ưu tiên</label>' +
-          '<select class="form-control" id="alert-severity-filter">' +
-            '<option value="ALL">Tất cả mức độ</option>' +
-            '<option value="CRITICAL">Chỉ khẩn cấp</option>' +
-          '</select>' +
-        '</div>' +
+      '<div class="form-group grow"><label class="form-label" for="alert-search">Tìm kiếm</label><input type="text" class="form-control" id="alert-search" placeholder="Mã SP, tên sản phẩm hoặc mã lô..."></div>' +
+      (isChain
+        ? '<div class="form-group"><label class="form-label" for="alert-branch-filter">Chi nhánh</label><select class="form-control" id="alert-branch-filter"><option value="">Tất cả chi nhánh</option></select></div>'
+        : '') +
+      '<div class="form-group"><label class="form-label" for="alert-severity-filter">Mức độ ưu tiên</label>' +
+      '<select class="form-control" id="alert-severity-filter">' +
+      '<option value="ALL">Tất cả mức độ</option>' +
+      '<option value="CRITICAL">Chỉ khẩn cấp</option>' +
+      '</select>' +
+      '</div>' +
       '</div>' +
       '<div class="card" id="alerts-card-slot"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải danh sách cảnh báo...</div></div>';
 
@@ -893,19 +894,19 @@
         subtitle: 'Cảnh báo tồn kho thấp · ' + item.branch_name,
         bodyHtml:
           '<div class="kv-grid">' +
-            '<div><div class="kv-item-label">Chi nhánh</div><div class="kv-item-value">' + App.escapeHtml(item.branch_name) + '</div></div>' +
-            '<div><div class="kv-item-label">Địa chỉ</div><div class="kv-item-value">' + App.escapeHtml(item.branch_address || '—') + '</div></div>' +
-            '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(item.product_code) + '</div></div>' +
-            '<div><div class="kv-item-label">Nhóm hàng</div><div class="kv-item-value">' + App.escapeHtml(item.category_name || '—') + '</div></div>' +
-            '<div><div class="kv-item-label">Tồn kho hiện tại</div><div class="kv-item-value num">' + App.formatNumber(item.current_stock) + ' ' + App.escapeHtml(item.unit) + ' (' + pct + '% định mức)</div></div>' +
-            '<div><div class="kv-item-label">Định mức tối thiểu</div><div class="kv-item-value num">' + App.formatNumber(item.min_stock) + ' ' + App.escapeHtml(item.unit) + '</div></div>' +
-            '<div><div class="kv-item-label">Số lượng thiếu hụt</div><div class="kv-item-value num text-danger">-' + App.formatNumber(item.deficit_quantity) + ' ' + App.escapeHtml(item.unit) + '</div></div>' +
-            '<div><div class="kv-item-label">Mức độ cảnh báo</div><div class="kv-item-value"><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + (critical ? 'Khẩn cấp' : 'Cần bổ sung') + '</span></div></div>' +
+          '<div><div class="kv-item-label">Chi nhánh</div><div class="kv-item-value">' + App.escapeHtml(item.branch_name) + '</div></div>' +
+          '<div><div class="kv-item-label">Địa chỉ</div><div class="kv-item-value">' + App.escapeHtml(item.branch_address || '—') + '</div></div>' +
+          '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(item.product_code) + '</div></div>' +
+          '<div><div class="kv-item-label">Nhóm hàng</div><div class="kv-item-value">' + App.escapeHtml(item.category_name || '—') + '</div></div>' +
+          '<div><div class="kv-item-label">Tồn kho hiện tại</div><div class="kv-item-value num">' + App.formatNumber(item.current_stock) + ' ' + App.escapeHtml(item.unit) + ' (' + pct + '% định mức)</div></div>' +
+          '<div><div class="kv-item-label">Định mức tối thiểu</div><div class="kv-item-value num">' + App.formatNumber(item.min_stock) + ' ' + App.escapeHtml(item.unit) + '</div></div>' +
+          '<div><div class="kv-item-label">Số lượng thiếu hụt</div><div class="kv-item-value num text-danger">-' + App.formatNumber(item.deficit_quantity) + ' ' + App.escapeHtml(item.unit) + '</div></div>' +
+          '<div><div class="kv-item-label">Mức độ cảnh báo</div><div class="kv-item-value"><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + (critical ? 'Khẩn cấp' : 'Cần bổ sung') + '</span></div></div>' +
           '</div>' +
           '<div class="alert-banner ' + (critical ? 'error' : 'warning') + '" style="margin-bottom:16px;">' +
-            '<div><strong>Khuyến nghị xử lý:</strong> Cần nhập bổ sung tối thiểu <strong>' + App.formatNumber(item.deficit_quantity) + ' ' + App.escapeHtml(item.unit) + '</strong> (giá vốn ' + App.formatVND(item.cost_price) + '/' + App.escapeHtml(item.unit) + ').</div>' +
+          '<div><strong>Khuyến nghị xử lý:</strong> Cần nhập bổ sung tối thiểu <strong>' + App.formatNumber(item.deficit_quantity) + ' ' + App.escapeHtml(item.unit) + '</strong> (giá vốn ' + App.formatVND(item.cost_price) + '/' + App.escapeHtml(item.unit) + ').</div>' +
           '</div>' +
-          '<button type="button" class="btn btn-primary btn-sm" id="alert-open-setting-btn">⚙️ Chỉnh ngưỡng cảnh báo sản phẩm này</button>'
+          (!isChain ? '<button type="button" class="btn btn-primary btn-sm" id="alert-open-setting-btn">⚙️ Chỉnh ngưỡng cảnh báo sản phẩm này</button>' : '')
       });
       var btn = document.getElementById('alert-open-setting-btn');
       if (btn) {
@@ -924,27 +925,27 @@
         subtitle: 'Cảnh báo hạn sử dụng · Lô ' + lot.batch_code,
         bodyHtml:
           '<div class="kv-grid">' +
-            '<div><div class="kv-item-label">Chi nhánh</div><div class="kv-item-value">' + App.escapeHtml(lot.branch_name) + '</div></div>' +
-            '<div><div class="kv-item-label">Địa chỉ</div><div class="kv-item-value">' + App.escapeHtml(lot.branch_address || '—') + '</div></div>' +
-            '<div><div class="kv-item-label">Mã lô hàng</div><div class="kv-item-value num">' + App.escapeHtml(lot.batch_code) + '</div></div>' +
-            '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(lot.product_code) + '</div></div>' +
-            '<div><div class="kv-item-label">Ngày nhập kho</div><div class="kv-item-value num">' + (lot.import_date ? App.formatDate(lot.import_date) : '—') + '</div></div>' +
-            '<div><div class="kv-item-label">Hạn sử dụng</div><div class="kv-item-value num">' + App.formatDate(lot.expiry_date) + '</div></div>' +
-            '<div><div class="kv-item-label">Số lượng còn trong lô</div><div class="kv-item-value num">' + App.formatNumber(lot.qty_remaining) + '</div></div>' +
-            '<div><div class="kv-item-label">Giá trị rủi ro</div><div class="kv-item-value num text-danger">' + App.formatVND(lot.at_risk_value) + '</div></div>' +
-            '<div><div class="kv-item-label">Thời gian còn lại</div><div class="kv-item-value"><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(statusLabel) + '</span></div></div>' +
-            '<div><div class="kv-item-label">Ngưỡng cảnh báo SP</div><div class="kv-item-value num">&le; ' + lot.warning_threshold_days + ' ngày</div></div>' +
+          '<div><div class="kv-item-label">Chi nhánh</div><div class="kv-item-value">' + App.escapeHtml(lot.branch_name) + '</div></div>' +
+          '<div><div class="kv-item-label">Địa chỉ</div><div class="kv-item-value">' + App.escapeHtml(lot.branch_address || '—') + '</div></div>' +
+          '<div><div class="kv-item-label">Mã lô hàng</div><div class="kv-item-value num">' + App.escapeHtml(lot.batch_code) + '</div></div>' +
+          '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(lot.product_code) + '</div></div>' +
+          '<div><div class="kv-item-label">Ngày nhập kho</div><div class="kv-item-value num">' + (lot.import_date ? App.formatDate(lot.import_date) : '—') + '</div></div>' +
+          '<div><div class="kv-item-label">Hạn sử dụng</div><div class="kv-item-value num">' + App.formatDate(lot.expiry_date) + '</div></div>' +
+          '<div><div class="kv-item-label">Số lượng còn trong lô</div><div class="kv-item-value num">' + App.formatNumber(lot.qty_remaining) + '</div></div>' +
+          '<div><div class="kv-item-label">Giá trị rủi ro</div><div class="kv-item-value num text-danger">' + App.formatVND(lot.at_risk_value) + '</div></div>' +
+          '<div><div class="kv-item-label">Thời gian còn lại</div><div class="kv-item-value"><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(statusLabel) + '</span></div></div>' +
+          '<div><div class="kv-item-label">Ngưỡng cảnh báo SP</div><div class="kv-item-value num">&le; ' + lot.warning_threshold_days + ' ngày</div></div>' +
           '</div>' +
           '<div class="alert-banner ' + (critical ? 'error' : 'warning') + '" style="margin-bottom:16px;">' +
-            '<div><strong>Khuyến nghị xử lý:</strong> ' +
-            (days < 0
-              ? 'Lô hàng đã hết hạn sử dụng. Cần rút khỏi kệ ngay và lập biên bản xử lý.'
-              : (critical
-                ? 'Lô hàng còn dưới 7 ngày sử dụng. Cần ưu tiên đẩy bán nhanh hoặc khuyến mãi giảm giá ngay.'
-                : 'Ưu tiên xuất bán theo nguyên tắc FEFO (hết hạn trước xuất trước).')) +
-            '</div>' +
+          '<div><strong>Khuyến nghị xử lý:</strong> ' +
+          (days < 0
+            ? 'Lô hàng đã hết hạn sử dụng. Cần rút khỏi kệ ngay và lập biên bản xử lý.'
+            : (critical
+              ? 'Lô hàng còn dưới 7 ngày sử dụng. Cần ưu tiên đẩy bán nhanh hoặc khuyến mãi giảm giá ngay.'
+              : 'Ưu tiên xuất bán theo nguyên tắc FEFO (hết hạn trước xuất trước).')) +
           '</div>' +
-          '<button type="button" class="btn btn-primary btn-sm" id="alert-exp-setting-btn">⚙️ Chỉnh ngưỡng cảnh báo sản phẩm này</button>'
+          '</div>' +
+          (!isChain ? '<button type="button" class="btn btn-primary btn-sm" id="alert-exp-setting-btn">⚙️ Chỉnh ngưỡng cảnh báo sản phẩm này</button>' : '')
       });
       var btn = document.getElementById('alert-exp-setting-btn');
       if (btn) {
@@ -972,10 +973,10 @@
 
       document.getElementById('alerts-kpi-grid').innerHTML =
         '<div class="kpi-strip" style="margin-bottom:0;grid-column:1/-1;">' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Tổng cảnh báo phạm vi</div><div class="kpi-value">' + totalCount + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeName) + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm tồn kho thấp</div><div class="kpi-value">' + scopedLow.length + '</div><div class="kpi-delta neutral">Dưới ngưỡng tối thiểu</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Lô cận hạn &amp; hết hạn</div><div class="kpi-value">' + scopedExp.length + '</div><div class="kpi-delta neutral">Giá trị rủi ro: ' + App.formatVND(riskVal) + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Khẩn cấp / Quá hạn (&le; 7d)</div><div class="kpi-value ' + (urgentExpiryCount > 0 ? 'text-danger' : '') + '">' + urgentExpiryCount + '</div><div class="kpi-delta ' + (urgentExpiryCount > 0 ? 'down' : 'up') + '">Ưu tiên xử lý ngay</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Tổng cảnh báo phạm vi</div><div class="kpi-value">' + totalCount + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeName) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm tồn kho thấp</div><div class="kpi-value">' + scopedLow.length + '</div><div class="kpi-delta neutral">Dưới ngưỡng tối thiểu</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Lô cận hạn &amp; hết hạn</div><div class="kpi-value">' + scopedExp.length + '</div><div class="kpi-delta neutral">Giá trị rủi ro: ' + App.formatVND(riskVal) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Khẩn cấp / Quá hạn (&le; 7d)</div><div class="kpi-value ' + (urgentExpiryCount > 0 ? 'text-danger' : '') + '">' + urgentExpiryCount + '</div><div class="kpi-delta ' + (urgentExpiryCount > 0 ? 'down' : 'up') + '">Ưu tiên xử lý ngay</div></div>' +
         '</div>';
 
       var lowList = scopedLow.filter(function (item) {
@@ -998,8 +999,8 @@
 
       var tabBarHtml =
         '<div class="tabs-bar">' +
-          '<button type="button" class="tab-btn' + (state.activeTab === 'LOW_STOCK' ? ' active' : '') + '" data-alert-tab="LOW_STOCK">Tồn kho thấp (' + lowList.length + ')</button>' +
-          '<button type="button" class="tab-btn' + (state.activeTab === 'NEAR_EXPIRY' ? ' active' : '') + '" data-alert-tab="NEAR_EXPIRY">Lô cận hạn / Hết hạn (' + expList.length + ')</button>' +
+        '<button type="button" class="tab-btn' + (state.activeTab === 'LOW_STOCK' ? ' active' : '') + '" data-alert-tab="LOW_STOCK">Tồn kho thấp (' + lowList.length + ')</button>' +
+        '<button type="button" class="tab-btn' + (state.activeTab === 'NEAR_EXPIRY' ? ' active' : '') + '" data-alert-tab="NEAR_EXPIRY">Lô cận hạn / Hết hạn (' + expList.length + ')</button>' +
         '</div>';
 
       var contentHtml = '';
@@ -1011,8 +1012,8 @@
           state.pageLow = pagedLow.page;
           contentHtml =
             '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-              (isChain ? '<th>Chi nhánh</th>' : '') +
-              '<th>Mã SP</th><th>Tên sản phẩm</th><th>ĐVT</th><th class="text-right">Còn lại</th><th class="text-right">Tối thiểu</th><th class="text-right">Thiếu hụt</th><th>Mức độ</th><th class="text-right">Chi tiết</th>' +
+            (isChain ? '<th>Chi nhánh</th>' : '') +
+            '<th>Mã SP</th><th>Tên sản phẩm</th><th>ĐVT</th><th class="text-right">Còn lại</th><th class="text-right">Tối thiểu</th><th class="text-right">Thiếu hụt</th><th>Mức độ</th><th class="text-right">Chi tiết</th>' +
             '</tr></thead><tbody>' +
             pagedLow.rows.map(function (item, idx) {
               var critical = item.current_stock <= item.min_stock * 0.5;
@@ -1026,7 +1027,7 @@
                 '<td class="text-right num fw-600 text-danger">-' + App.formatNumber(item.deficit_quantity) + '</td>' +
                 '<td><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + (critical ? 'Khẩn cấp' : 'Tồn thấp') + '</span></td>' +
                 '<td class="text-right"><button type="button" class="btn btn-secondary btn-sm">Xem</button></td>' +
-              '</tr>';
+                '</tr>';
             }).join('') +
             '</tbody></table></div>' +
             App.renderPagination(pagedLow, 'alerts-low');
@@ -1039,8 +1040,8 @@
           state.pageExp = pagedExp.page;
           contentHtml =
             '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-              (isChain ? '<th>Chi nhánh</th>' : '') +
-              '<th>Sản phẩm</th><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Mức độ</th><th class="text-right">Thao tác</th>' +
+            (isChain ? '<th>Chi nhánh</th>' : '') +
+            '<th>Sản phẩm</th><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Mức độ</th><th class="text-right">Thao tác</th>' +
             '</tr></thead><tbody>' +
             pagedExp.rows.map(function (lot, idx) {
               var days = lot.days_until_expiry;
@@ -1056,10 +1057,9 @@
                 '<td class="text-right num fw-600">' + App.escapeHtml(daysText) + '</td>' +
                 '<td><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(tagText) + '</span></td>' +
                 '<td class="text-right" style="white-space:nowrap;">' +
-                  (isChain ? '<button type="button" class="btn btn-primary btn-sm alert-resolve-btn" data-idx="' + idx + '" title="Đánh dấu đã xử lý và xóa lô này khỏi kho" style="margin-right:6px;">Đã xử lý</button>' : '') +
-                  '<button type="button" class="btn btn-secondary btn-sm">Xem</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm">Xem</button>' +
                 '</td>' +
-              '</tr>';
+                '</tr>';
             }).join('') +
             '</tbody></table></div>' +
             App.renderPagination(pagedExp, 'alerts-exp');
@@ -1176,30 +1176,30 @@
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div>' +
-          '<h2>' + (isChain ? 'Tồn kho toàn chuỗi' : 'Theo dõi tồn kho chi nhánh') + '</h2>' +
-          '<p>Theo dõi số lượng tồn kho hiện tại. Chọn một sản phẩm để xem chi tiết từng lô và tùy chỉnh ngưỡng cảnh báo.</p>' +
-        '</div>' +
-        (isChain
-          ? '<div class="segmented" id="inv-mode-toggle">' +
-              '<button type="button" data-mode="AGGREGATE" class="active">Tổng hợp toàn chuỗi</button>' +
-              '<button type="button" data-mode="SINGLE">Theo từng chi nhánh</button>' +
-            '</div>'
-          : '') +
+      '<div>' +
+      '<h2>' + (isChain ? 'Tồn kho toàn chuỗi' : 'Theo dõi tồn kho chi nhánh') + '</h2>' +
+      '<p>' + (isChain ? 'Theo dõi số lượng tồn kho toàn chuỗi. Chọn một sản phẩm để xem chi tiết từng lô và ngưỡng cảnh báo hiện hành.' : 'Theo dõi số lượng tồn kho hiện tại. Chọn một sản phẩm để xem chi tiết từng lô và tùy chỉnh ngưỡng cảnh báo.') + '</p>' +
+      '</div>' +
+      (isChain
+        ? '<div class="segmented" id="inv-mode-toggle">' +
+        '<button type="button" data-mode="AGGREGATE" class="active">Tổng hợp toàn chuỗi</button>' +
+        '<button type="button" data-mode="SINGLE">Theo từng chi nhánh</button>' +
+        '</div>'
+        : '') +
       '</div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="inv-search">Tìm kiếm sản phẩm</label><input type="text" class="form-control" id="inv-search" placeholder="Nhập mã SP hoặc tên sản phẩm..."></div>' +
-        (isChain
-          ? '<div class="form-group hidden" id="inv-branch-group"><label class="form-label" for="inv-branch">Chọn chi nhánh</label><select class="form-control" id="inv-branch"></select></div>'
-          : '') +
-        '<div class="form-group"><label class="form-label" for="inv-cat">Nhóm hàng</label><select class="form-control" id="inv-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="inv-status">Trạng thái tồn</label>' +
-          '<select class="form-control" id="inv-status">' +
-            '<option value="">Tất cả</option>' +
-            '<option value="LOW">Dưới định mức (Tồn thấp)</option>' +
-            '<option value="OK">Đủ hàng</option>' +
-          '</select>' +
-        '</div>' +
+      '<div class="form-group grow"><label class="form-label" for="inv-search">Tìm kiếm sản phẩm</label><input type="text" class="form-control" id="inv-search" placeholder="Nhập mã SP hoặc tên sản phẩm..."></div>' +
+      (isChain
+        ? '<div class="form-group hidden" id="inv-branch-group"><label class="form-label" for="inv-branch">Chọn chi nhánh</label><select class="form-control" id="inv-branch"></select></div>'
+        : '') +
+      '<div class="form-group"><label class="form-label" for="inv-cat">Nhóm hàng</label><select class="form-control" id="inv-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="inv-status">Trạng thái tồn</label>' +
+      '<select class="form-control" id="inv-status">' +
+      '<option value="">Tất cả</option>' +
+      '<option value="LOW">Dưới định mức (Tồn thấp)</option>' +
+      '<option value="OK">Đủ hàng</option>' +
+      '</select>' +
+      '</div>' +
       '</div>' +
       '<div id="inv-body"><div class="card"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải dữ liệu tồn kho...</div></div></div>';
 
@@ -1308,14 +1308,14 @@
 
       bodyEl.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-card" style="border-top:3px solid #0C1B48;"><div class="kpi-label">Sản phẩm khớp bộ lọc</div><div class="kpi-value">' + items.length + '</div><div class="kpi-delta neutral">Trong tổng ' + state.items.length + ' sản phẩm</div></div>' +
-          '<div class="kpi-card" style="border-top:3px solid #62A7EA;"><div class="kpi-label">Tổng số lượng tồn kho</div><div class="kpi-value">' + App.formatNumber(sumUnits) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeLabel) + '</div></div>' +
-          '<div class="kpi-card" style="border-top:3px solid ' + (lowCount > 0 ? 'var(--danger)' : 'var(--success)') + ';"><div class="kpi-label">Sản phẩm dưới định mức</div><div class="kpi-value ' + (lowCount > 0 ? 'text-danger' : '') + '">' + lowCount + '</div><div class="kpi-delta ' + (lowCount > 0 ? 'down' : 'up') + '">Bấm từng dòng để xem lô &amp; cài ngưỡng</div></div>' +
+        '<div class="kpi-card" style="border-top:3px solid #0C1B48;"><div class="kpi-label">Sản phẩm khớp bộ lọc</div><div class="kpi-value">' + items.length + '</div><div class="kpi-delta neutral">Trong tổng ' + state.items.length + ' sản phẩm</div></div>' +
+        '<div class="kpi-card" style="border-top:3px solid #62A7EA;"><div class="kpi-label">Tổng số lượng tồn kho</div><div class="kpi-value">' + App.formatNumber(sumUnits) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeLabel) + '</div></div>' +
+        '<div class="kpi-card" style="border-top:3px solid ' + (lowCount > 0 ? 'var(--danger)' : 'var(--success)') + ';"><div class="kpi-label">Sản phẩm dưới định mức</div><div class="kpi-value ' + (lowCount > 0 ? 'text-danger' : '') + '">' + lowCount + '</div><div class="kpi-delta ' + (lowCount > 0 ? 'down' : 'up') + '">Bấm từng dòng để xem lô &amp; cài ngưỡng</div></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Danh sách tồn kho theo sản phẩm</h3><span class="card-subtitle">Bấm dòng bất kỳ để xem chi tiết từng lô</span></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead>' + headHtml + '</thead><tbody>' + rowsHtml + '</tbody></table></div>' +
-          App.renderPagination(paged, 'inv-list') +
+        '<div class="card-header"><h3 class="card-title">Danh sách tồn kho theo sản phẩm</h3><span class="card-subtitle">Bấm dòng bất kỳ để xem chi tiết từng lô</span></div>' +
+        '<div class="table-responsive"><table class="data-table"><thead>' + headHtml + '</thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+        App.renderPagination(paged, 'inv-list') +
         '</div>';
 
       document.querySelectorAll('.inv-prod-row').forEach(function (tr) {
@@ -1407,11 +1407,11 @@
       ];
       return (
         '<div class="stepper-bar">' +
-          steps.map(function (label, idx) {
-            var num = idx + 1;
-            var cls = num < currentStep ? 'done' : (num === currentStep ? 'active' : '');
-            return '<div class="step-node ' + cls + '"><span class="step-num">' + (num < currentStep ? '✓' : num) + '</span><span>' + label + '</span></div>';
-          }).join('') +
+        steps.map(function (label, idx) {
+          var num = idx + 1;
+          var cls = num < currentStep ? 'done' : (num === currentStep ? 'active' : '');
+          return '<div class="step-node ' + cls + '"><span class="step-num">' + (num < currentStep ? '✓' : num) + '</span><span>' + label + '</span></div>';
+        }).join('') +
         '</div>'
       );
     }
@@ -1437,22 +1437,22 @@
       if (state.step === 1) {
         stageHtml =
           '<div class="card">' +
-            '<div class="card-header"><h3 class="card-title">Bước 1: Chọn tệp CSV dữ liệu và ngày chốt</h3></div>' +
-            '<div class="alert-banner info mb-16">' +
-              '<div><strong>Các cột bắt buộc trong file CSV ' + importType + ':</strong> <span class="num">' + requiredCols.join(', ') + '</span></div>' +
-            '</div>' +
-            '<div class="filter-bar" style="padding:0;border:none;margin-bottom:12px;">' +
-              '<div class="form-group"><label class="form-label" for="imp-as-of">Ngày chốt dữ liệu</label><input type="date" id="imp-as-of" class="form-control" value="' + App.escapeHtml(state.asOfDate) + '"></div>' +
-              '<div class="form-group grow"><label class="form-label" for="imp-file-input">Chọn file CSV (.csv)</label><input type="file" id="imp-file-input" accept=".csv,.txt" class="form-control" style="padding-top:6px;"></div>' +
-              '<button type="button" class="btn btn-primary" id="imp-check-btn">Tải lên và kiểm tra</button>' +
-              '<button type="button" class="btn btn-secondary" id="imp-sample-btn">Tải file CSV mẫu</button>' +
-            '</div>' +
-            '<div id="imp-error-slot">' + (state.step1Error ? App.renderAlertBanner('error', state.step1Error) : '') + '</div>' +
+          '<div class="card-header"><h3 class="card-title">Bước 1: Chọn tệp CSV dữ liệu và ngày chốt</h3></div>' +
+          '<div class="alert-banner info mb-16">' +
+          '<div><strong>Các cột bắt buộc trong file CSV ' + importType + ':</strong> <span class="num">' + requiredCols.join(', ') + '</span></div>' +
+          '</div>' +
+          '<div class="filter-bar" style="padding:0;border:none;margin-bottom:12px;">' +
+          '<div class="form-group"><label class="form-label" for="imp-as-of">Ngày chốt dữ liệu</label><input type="date" id="imp-as-of" class="form-control" value="' + App.escapeHtml(state.asOfDate) + '"></div>' +
+          '<div class="form-group grow"><label class="form-label" for="imp-file-input">Chọn file CSV (.csv)</label><input type="file" id="imp-file-input" accept=".csv,.txt" class="form-control" style="padding-top:6px;"></div>' +
+          '<button type="button" class="btn btn-primary" id="imp-check-btn">Tải lên và kiểm tra</button>' +
+          '<button type="button" class="btn btn-secondary" id="imp-sample-btn">Tải file CSV mẫu</button>' +
+          '</div>' +
+          '<div id="imp-error-slot">' + (state.step1Error ? App.renderAlertBanner('error', state.step1Error) : '') + '</div>' +
           '</div>';
       } else if (state.step === 2) {
         stageHtml =
           '<div class="card">' +
-            '<div class="skeleton-block">Đang kiểm tra cấu trúc và tính hợp lệ của tệp dữ liệu...</div>' +
+          '<div class="skeleton-block">Đang kiểm tra cấu trúc và tính hợp lệ của tệp dữ liệu...</div>' +
           '</div>';
       } else if (state.step === 4 && state.validationResult) {
         var res = state.validationResult;
@@ -1465,8 +1465,8 @@
 
         var tabBar =
           '<div class="tabs-bar">' +
-            '<button type="button" class="tab-btn' + (state.previewTab === 'VALID' ? ' active' : '') + '" data-imp-tab="VALID">Dữ liệu hợp lệ (' + res.valid_rows_count + ')</button>' +
-            '<button type="button" class="tab-btn' + (state.previewTab === 'ERRORS' ? ' active' : '') + '" data-imp-tab="ERRORS">Danh sách lỗi (' + res.error_rows.length + ')</button>' +
+          '<button type="button" class="tab-btn' + (state.previewTab === 'VALID' ? ' active' : '') + '" data-imp-tab="VALID">Dữ liệu hợp lệ (' + res.valid_rows_count + ')</button>' +
+          '<button type="button" class="tab-btn' + (state.previewTab === 'ERRORS' ? ' active' : '') + '" data-imp-tab="ERRORS">Danh sách lỗi (' + res.error_rows.length + ')</button>' +
           '</div>';
 
         var tabBody = '';
@@ -1510,53 +1510,53 @@
         stageHtml =
           bannerHtml +
           '<div class="kpi-grid">' +
-            '<div class="kpi-card"><div class="kpi-label">Tổng số dòng</div><div class="kpi-value">' + res.total_rows + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">Dòng hợp lệ</div><div class="kpi-value text-success">' + res.valid_rows_count + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">Dòng lỗi</div><div class="kpi-value text-danger">' + res.invalid_rows_count + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">Dòng trùng lặp</div><div class="kpi-value text-warning">' + res.duplicate_rows + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Tổng số dòng</div><div class="kpi-value">' + res.total_rows + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Dòng hợp lệ</div><div class="kpi-value text-success">' + res.valid_rows_count + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Dòng lỗi</div><div class="kpi-value text-danger">' + res.invalid_rows_count + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Dòng trùng lặp</div><div class="kpi-value text-warning">' + res.duplicate_rows + '</div></div>' +
           '</div>' +
           '<div class="card">' +
-            '<div class="card-header">' +
-              '<div><h3 class="card-title">Kết quả kiểm tra tệp ' + App.escapeHtml(res.file_name) + '</h3><div class="card-subtitle">Ngày chốt: ' + App.formatDate(state.asOfDate) + ' · ' + status + '</div></div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-                '<button type="button" class="btn ' + (hasErrors ? 'btn-primary' : 'btn-secondary') + '" id="imp-back-btn">Chọn lại tệp</button>' +
-                '<button type="button" class="btn btn-secondary" id="imp-cancel-btn">Hủy</button>' +
-                '<button type="button" class="btn btn-primary" id="imp-confirm-btn"' + (hasErrors ? ' disabled title="Vui lòng sửa hết lỗi trước khi xác nhận"' : '') + '>Xác nhận import</button>' +
-              '</div>' +
-            '</div>' +
-            tabBar +
-            tabBody +
+          '<div class="card-header">' +
+          '<div><h3 class="card-title">Kết quả kiểm tra tệp ' + App.escapeHtml(res.file_name) + '</h3><div class="card-subtitle">Ngày chốt: ' + App.formatDate(state.asOfDate) + ' · ' + status + '</div></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn ' + (hasErrors ? 'btn-primary' : 'btn-secondary') + '" id="imp-back-btn">Chọn lại tệp</button>' +
+          '<button type="button" class="btn btn-secondary" id="imp-cancel-btn">Hủy</button>' +
+          '<button type="button" class="btn btn-primary" id="imp-confirm-btn"' + (hasErrors ? ' disabled title="Vui lòng sửa hết lỗi trước khi xác nhận"' : '') + '>Xác nhận import</button>' +
+          '</div>' +
+          '</div>' +
+          tabBar +
+          tabBody +
           '</div>';
       } else if (state.step === 5 && state.confirmedRecord) {
         var rec = state.confirmedRecord;
         stageHtml =
           '<div class="card">' +
-            '<div class="alert-banner success mb-16">' +
-              '<div><strong>Import hoàn tất!</strong> ' + App.escapeHtml(rec.message || ('Đã ghi nhận ' + rec.valid_rows + ' dòng hợp lệ vào hệ thống.')) + '</div>' +
-            '</div>' +
-            '<div class="kv-grid">' +
-              '<div><div class="kv-item-label">Mã đợt import</div><div class="kv-item-value num">#' + App.escapeHtml(rec.import_id) + '</div></div>' +
-              '<div><div class="kv-item-label">Tên tệp</div><div class="kv-item-value">' + App.escapeHtml(rec.file_name) + '</div></div>' +
-              '<div><div class="kv-item-label">Loại dữ liệu</div><div class="kv-item-value">' + App.escapeHtml(rec.import_type) + '</div></div>' +
-              '<div><div class="kv-item-label">Ngày chốt</div><div class="kv-item-value num">' + App.formatDate(rec.as_of_date) + '</div></div>' +
-              '<div><div class="kv-item-label">Số dòng đã lưu</div><div class="kv-item-value num text-success">' + rec.valid_rows + ' / ' + rec.total_rows + '</div></div>' +
-              '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value"><span class="status-tag status-success">Thành công</span></div></div>' +
-            '</div>' +
-            '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
-              '<a href="import-history.html" class="btn btn-primary">Xem lịch sử import</a>' +
-              '<button type="button" class="btn btn-secondary" id="imp-reset-btn">Import tệp khác</button>' +
-            '</div>' +
+          '<div class="alert-banner success mb-16">' +
+          '<div><strong>Import hoàn tất!</strong> ' + App.escapeHtml(rec.message || ('Đã ghi nhận ' + rec.valid_rows + ' dòng hợp lệ vào hệ thống.')) + '</div>' +
+          '</div>' +
+          '<div class="kv-grid">' +
+          '<div><div class="kv-item-label">Mã đợt import</div><div class="kv-item-value num">#' + App.escapeHtml(rec.import_id) + '</div></div>' +
+          '<div><div class="kv-item-label">Tên tệp</div><div class="kv-item-value">' + App.escapeHtml(rec.file_name) + '</div></div>' +
+          '<div><div class="kv-item-label">Loại dữ liệu</div><div class="kv-item-value">' + App.escapeHtml(rec.import_type) + '</div></div>' +
+          '<div><div class="kv-item-label">Ngày chốt</div><div class="kv-item-value num">' + App.formatDate(rec.as_of_date) + '</div></div>' +
+          '<div><div class="kv-item-label">Số dòng đã lưu</div><div class="kv-item-value num text-success">' + rec.valid_rows + ' / ' + rec.total_rows + '</div></div>' +
+          '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value"><span class="status-tag status-success">Thành công</span></div></div>' +
+          '</div>' +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+          '<a href="import-history.html" class="btn btn-primary">Xem lịch sử import</a>' +
+          '<button type="button" class="btn btn-secondary" id="imp-reset-btn">Import tệp khác</button>' +
+          '</div>' +
           '</div>';
       }
 
       var branchDisplay = (ctx.user.branch && ctx.user.branch.name) ? ctx.user.branch.name : App.getBranchName(ctx.user.branch_id);
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div>' +
-            '<h2>' + (isStorage ? 'Import dữ liệu nhập hàng (STORAGE)' : 'Import dữ liệu bán hàng (SALES)') + '</h2>' +
-            '<p>Áp dụng cho ' + App.escapeHtml(branchDisplay) + '. Tệp phải đạt 100% hợp lệ trước khi lưu vào hệ thống.</p>' +
-          '</div>' +
-          '<a href="import-history.html" class="btn btn-secondary">Lịch sử import</a>' +
+        '<div>' +
+        '<h2>' + (isStorage ? 'Import dữ liệu nhập hàng (STORAGE)' : 'Import dữ liệu bán hàng (SALES)') + '</h2>' +
+        '<p>Áp dụng cho ' + App.escapeHtml(branchDisplay) + '. Tệp phải đạt 100% hợp lệ trước khi lưu vào hệ thống.</p>' +
+        '</div>' +
+        '<a href="import-history.html" class="btn btn-secondary">Lịch sử import</a>' +
         '</div>' +
         renderStepperHtml(state.step) +
         stageHtml;
@@ -1763,26 +1763,26 @@
     var branchDisplay = (ctx.user.branch && ctx.user.branch.name) ? ctx.user.branch.name : App.getBranchName(ctx.user.branch_id);
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div>' +
-          '<h2>Lịch sử import dữ liệu</h2>' +
-          '<p>Theo dõi toàn bộ lượt import nhập hàng (STORAGE) và bán hàng (SALES) của ' + App.escapeHtml(branchDisplay) + '.</p>' +
-        '</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<a href="import-storage.html" class="btn btn-secondary">Import nhập hàng</a>' +
-          '<a href="import-sales.html" class="btn btn-primary">Import bán hàng</a>' +
-        '</div>' +
+      '<div>' +
+      '<h2>Lịch sử import dữ liệu</h2>' +
+      '<p>Theo dõi toàn bộ lượt import nhập hàng (STORAGE) và bán hàng (SALES) của ' + App.escapeHtml(branchDisplay) + '.</p>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      '<a href="import-storage.html" class="btn btn-secondary">Import nhập hàng</a>' +
+      '<a href="import-sales.html" class="btn btn-primary">Import bán hàng</a>' +
+      '</div>' +
       '</div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="hist-search">Tìm kiếm tên file</label><input type="text" class="form-control" id="hist-search" placeholder="Nhập tên file..."></div>' +
-        '<div class="form-group"><label class="form-label" for="hist-type">Loại dữ liệu</label>' +
-          '<select class="form-control" id="hist-type"><option value="">Tất cả</option><option value="STORAGE">STORAGE (Nhập hàng)</option><option value="SALES">SALES (Bán hàng)</option></select>' +
-        '</div>' +
-        '<div class="form-group"><label class="form-label" for="hist-status">Trạng thái</label>' +
-          '<select class="form-control" id="hist-status"><option value="">Tất cả</option><option value="Thành công">Thành công</option><option value="Thất bại">Thất bại</option></select>' +
-        '</div>' +
-        '<div class="form-group"><label class="form-label" for="hist-from">Từ ngày chốt</label><input type="date" class="form-control" id="hist-from" value=""></div>' +
-        '<div class="form-group"><label class="form-label" for="hist-to">Đến ngày chốt</label><input type="date" class="form-control" id="hist-to" value=""></div>' +
-        '<button type="button" class="btn btn-primary" id="hist-apply-btn">Lọc</button>' +
+      '<div class="form-group grow"><label class="form-label" for="hist-search">Tìm kiếm tên file</label><input type="text" class="form-control" id="hist-search" placeholder="Nhập tên file..."></div>' +
+      '<div class="form-group"><label class="form-label" for="hist-type">Loại dữ liệu</label>' +
+      '<select class="form-control" id="hist-type"><option value="">Tất cả</option><option value="STORAGE">STORAGE (Nhập hàng)</option><option value="SALES">SALES (Bán hàng)</option></select>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label" for="hist-status">Trạng thái</label>' +
+      '<select class="form-control" id="hist-status"><option value="">Tất cả</option><option value="Thành công">Thành công</option><option value="Thất bại">Thất bại</option></select>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label" for="hist-from">Từ ngày chốt</label><input type="date" class="form-control" id="hist-from" value=""></div>' +
+      '<div class="form-group"><label class="form-label" for="hist-to">Đến ngày chốt</label><input type="date" class="form-control" id="hist-to" value=""></div>' +
+      '<button type="button" class="btn btn-primary" id="hist-apply-btn">Lọc</button>' +
       '</div>' +
       '<div id="hist-error-slot"></div>' +
       '<div class="card" id="hist-table-slot"><div style="padding:32px;text-align:center;color:var(--text-muted);">Đang tải lịch sử import...</div></div>';
@@ -1801,27 +1801,27 @@
       var errSection = Number(imp.error_rows || 0) === 0
         ? App.renderAlertBanner('success', 'Lượt import này không ghi nhận lỗi dữ liệu.')
         : (errs.length === 0
-            ? '<p class="text-muted">Không có chi tiết dòng lỗi được lưu trữ.</p>'
-            : '<h4 style="margin:0 0 10px 0;font-size:14px;">Chi tiết lỗi phát hiện (' + errs.length + ' bản ghi)</h4>' +
-              '<div class="table-responsive"><table class="data-table" style="min-width:440px;"><thead><tr><th style="width:100px;">Dòng số</th><th>Lý do lỗi</th></tr></thead><tbody>' +
-              errs.map(function (e) {
-                return '<tr><td class="num fw-600">Dòng ' + e.row_no + '</td><td class="text-danger">' + App.escapeHtml(e.reason) + '</td></tr>';
-              }).join('') +
-              '</tbody></table></div>');
+          ? '<p class="text-muted">Không có chi tiết dòng lỗi được lưu trữ.</p>'
+          : '<h4 style="margin:0 0 10px 0;font-size:14px;">Chi tiết lỗi phát hiện (' + errs.length + ' bản ghi)</h4>' +
+          '<div class="table-responsive"><table class="data-table" style="min-width:440px;"><thead><tr><th style="width:100px;">Dòng số</th><th>Lý do lỗi</th></tr></thead><tbody>' +
+          errs.map(function (e) {
+            return '<tr><td class="num fw-600">Dòng ' + e.row_no + '</td><td class="text-danger">' + App.escapeHtml(e.reason) + '</td></tr>';
+          }).join('') +
+          '</tbody></table></div>');
 
       App.openDrawer({
         title: imp.file_name,
         subtitle: 'Lượt import #' + imp.id + ' · ' + imp.import_type,
         bodyHtml:
           '<div class="kv-grid">' +
-            '<div><div class="kv-item-label">Người thực hiện</div><div class="kv-item-value">' + App.escapeHtml(uploaderName) + '</div></div>' +
-            '<div><div class="kv-item-label">Thời gian import</div><div class="kv-item-value num">' + App.escapeHtml(formatDateTimeDisplay(imp.imported_at)) + '</div></div>' +
-            '<div><div class="kv-item-label">Loại dữ liệu</div><div class="kv-item-value">' + App.escapeHtml(imp.import_type) + '</div></div>' +
-            '<div><div class="kv-item-label">Ngày chốt</div><div class="kv-item-value num">' + (imp.as_of_date ? App.formatDate(String(imp.as_of_date).slice(0, 10)) : '—') + '</div></div>' +
-            '<div><div class="kv-item-label">Tổng số dòng</div><div class="kv-item-value num">' + imp.total_rows + '</div></div>' +
-            '<div><div class="kv-item-label">Dòng hợp lệ</div><div class="kv-item-value num text-success">' + imp.valid_rows + '</div></div>' +
-            '<div><div class="kv-item-label">Dòng lỗi / Trùng</div><div class="kv-item-value num">' + imp.error_rows + ' lỗi · ' + imp.duplicate_rows + ' trùng</div></div>' +
-            '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value"><span class="status-tag ' + sCls + '">' + App.escapeHtml(stLabel) + '</span></div></div>' +
+          '<div><div class="kv-item-label">Người thực hiện</div><div class="kv-item-value">' + App.escapeHtml(uploaderName) + '</div></div>' +
+          '<div><div class="kv-item-label">Thời gian import</div><div class="kv-item-value num">' + App.escapeHtml(formatDateTimeDisplay(imp.imported_at)) + '</div></div>' +
+          '<div><div class="kv-item-label">Loại dữ liệu</div><div class="kv-item-value">' + App.escapeHtml(imp.import_type) + '</div></div>' +
+          '<div><div class="kv-item-label">Ngày chốt</div><div class="kv-item-value num">' + (imp.as_of_date ? App.formatDate(String(imp.as_of_date).slice(0, 10)) : '—') + '</div></div>' +
+          '<div><div class="kv-item-label">Tổng số dòng</div><div class="kv-item-value num">' + imp.total_rows + '</div></div>' +
+          '<div><div class="kv-item-label">Dòng hợp lệ</div><div class="kv-item-value num text-success">' + imp.valid_rows + '</div></div>' +
+          '<div><div class="kv-item-label">Dòng lỗi / Trùng</div><div class="kv-item-value num">' + imp.error_rows + ' lỗi · ' + imp.duplicate_rows + ' trùng</div></div>' +
+          '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value"><span class="status-tag ' + sCls + '">' + App.escapeHtml(stLabel) + '</span></div></div>' +
           '</div>' +
           errSection
       });
@@ -1864,8 +1864,8 @@
       slot.innerHTML =
         '<div class="card-header"><h3 class="card-title">Danh sách các lượt import (' + list.length + ')</h3><span class="card-subtitle">Bấm dòng để xem chi tiết</span></div>' +
         '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>Thời điểm</th><th>Tên file</th><th>Loại</th><th>Ngày chốt</th>' +
-          '<th class="text-right">Tổng</th><th class="text-right">Hợp lệ</th><th class="text-right">Lỗi</th><th class="text-right">Trùng</th><th>Trạng thái</th><th class="text-right">Chi tiết</th>' +
+        '<th>Thời điểm</th><th>Tên file</th><th>Loại</th><th>Ngày chốt</th>' +
+        '<th class="text-right">Tổng</th><th class="text-right">Hợp lệ</th><th class="text-right">Lỗi</th><th class="text-right">Trùng</th><th>Trạng thái</th><th class="text-right">Chi tiết</th>' +
         '</tr></thead><tbody>' +
         paged.rows.map(function (imp, idx) {
           var stLabel = mapStatusLabel(imp.status);
@@ -1882,7 +1882,7 @@
             '<td class="text-right num">' + imp.duplicate_rows + '</td>' +
             '<td><span class="status-tag ' + sCls + '">' + App.escapeHtml(stLabel) + '</span></td>' +
             '<td class="text-right"><button type="button" class="btn btn-secondary btn-sm">Chi tiết</button></td>' +
-          '</tr>';
+            '</tr>';
         }).join('') +
         '</tbody></table></div>' +
         App.renderPagination(paged, 'imp-hist');
@@ -1937,33 +1937,33 @@
       subtitle: 'Chi tiết tính toán đề xuất · ' + (branchName || ''),
       bodyHtml:
         '<div class="kv-grid">' +
-          '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(item.product_code || '') + '</div></div>' +
-          '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(item.unit || '') + '</div></div>' +
-          '<div><div class="kv-item-label">Nhu cầu dự báo kỳ tới</div><div class="kv-item-value num">' + App.formatDecimal(item.forecast_qty || 0, 1) + '</div></div>' +
-          '<div><div class="kv-item-label">Đệm an toàn (40% tồn tối thiểu ' + (item.min_stock || 0) + ')</div><div class="kv-item-value num">' + App.formatNumber(bufferQty) + '</div></div>' +
-          '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatDecimal(item.stock_qty || 0, 1) + '</div></div>' +
-          '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatDecimal(excludedQty, 1) + '</div></div>' +
-          '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(item.proposed_qty || 0) + ' ' + App.escapeHtml(item.unit || '') + '</div></div>' +
-          '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value">' +
-            ((item.proposed_qty || 0) > 0
-              ? '<span class="status-tag status-info">Cần nhập bổ sung</span>'
-              : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') +
-          '</div></div>' +
+        '<div><div class="kv-item-label">Mã sản phẩm</div><div class="kv-item-value num">' + App.escapeHtml(item.product_code || '') + '</div></div>' +
+        '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(item.unit || '') + '</div></div>' +
+        '<div><div class="kv-item-label">Nhu cầu dự báo kỳ tới</div><div class="kv-item-value num">' + App.formatDecimal(item.forecast_qty || 0, 1) + '</div></div>' +
+        '<div><div class="kv-item-label">Đệm an toàn (40% tồn tối thiểu ' + (item.min_stock || 0) + ')</div><div class="kv-item-value num">' + App.formatNumber(bufferQty) + '</div></div>' +
+        '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatDecimal(item.stock_qty || 0, 1) + '</div></div>' +
+        '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatDecimal(excludedQty, 1) + '</div></div>' +
+        '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(item.proposed_qty || 0) + ' ' + App.escapeHtml(item.unit || '') + '</div></div>' +
+        '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value">' +
+        ((item.proposed_qty || 0) > 0
+          ? '<span class="status-tag status-info">Cần nhập bổ sung</span>'
+          : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') +
+        '</div></div>' +
         '</div>' +
         '<h4 style="margin:0 0 10px 0;font-size:14px;">Các lô hàng đang kiểm tra (' + lots.length + ' lô)</h4>' +
         (lots.length === 0
           ? App.renderEmptyState('Chưa có lô hàng tồn kho nào tại chi nhánh này')
           : '<div class="table-responsive"><table class="data-table" style="min-width:460px;"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Tính vào khả dụng?</th></tr></thead><tbody>' +
-            lots.map(function (l) {
-              return '<tr>' +
-                '<td class="num">' + App.escapeHtml(l.code || '') + '</td>' +
-                '<td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td>' +
-                '<td class="text-right num">' + App.formatDecimal(l.qty_remaining || 0, 1) + '</td>' +
-                '<td class="text-right num">' + l.days_left + ' ngày</td>' +
-                '<td><span class="status-tag ' + (l.included ? 'status-success' : 'status-danger') + '">' + (l.included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td>' +
+          lots.map(function (l) {
+            return '<tr>' +
+              '<td class="num">' + App.escapeHtml(l.code || '') + '</td>' +
+              '<td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(l.qty_remaining || 0, 1) + '</td>' +
+              '<td class="text-right num">' + l.days_left + ' ngày</td>' +
+              '<td><span class="status-tag ' + (l.included ? 'status-success' : 'status-danger') + '">' + (l.included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td>' +
               '</tr>';
-            }).join('') +
-            '</tbody></table></div>'),
+          }).join('') +
+          '</tbody></table></div>'),
       footerHtml: '<button type="button" class="btn btn-secondary" id="rp-drawer-close">Đóng</button>',
       onMount: function () {
         document.getElementById('rp-drawer-close').addEventListener('click', App.closeDrawer);
@@ -2021,13 +2021,13 @@
     var topChipsHtml = needItems.slice(0, 4).map(function (x) {
       return '<span class="status-tag status-info" style="margin:2px 4px 2px 0;">' +
         App.escapeHtml(x.product_code || '') + ' · +' + App.formatNumber(x.proposed_qty) + ' ' + App.escapeHtml(x.unit || '') +
-      '</span>';
+        '</span>';
     }).join('');
 
     var expChipsHtml = nearExpItems.slice(0, 4).map(function (x) {
       return '<span class="status-tag status-warning" style="margin:2px 4px 2px 0;">' +
         App.escapeHtml(x.product_code || '') + ' · loại trừ ' + App.formatDecimal(x.near_exp_excluded, 1) +
-      '</span>';
+        '</span>';
     }).join('');
 
     var fallbackUuTien = needItems.length > 0
@@ -2048,36 +2048,36 @@
 
     return '<div class="card">' +
       '<div class="card-header">' +
-        '<div>' +
-          '<h3 class="card-title">Phân tích &amp; Khuyến nghị từ Gemini AI</h3>' +
-          '<div class="card-subtitle">Tổng hợp trực tiếp từ số liệu tồn kho khả dụng và nhu cầu dự báo của ' + App.escapeHtml(branchName) + '</div>' +
-        '</div>' +
-        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
-          (totalEstCost > 0 ? '<span class="status-tag status-neutral num">Dự kiến vốn nhập: ' + App.formatVND(totalEstCost) + '</span>' : '') +
-          '<span class="status-tag ' + (isGeminiLive ? 'status-success' : 'status-neutral') + '">' + (isGeminiLive ? 'Gemini AI trực tiếp' : 'Tóm tắt tự động') + '</span>' +
-        '</div>' +
+      '<div>' +
+      '<h3 class="card-title">Phân tích &amp; Khuyến nghị từ Gemini AI</h3>' +
+      '<div class="card-subtitle">Tổng hợp trực tiếp từ số liệu tồn kho khả dụng và nhu cầu dự báo của ' + App.escapeHtml(branchName) + '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+      (totalEstCost > 0 ? '<span class="status-tag status-neutral num">Dự kiến vốn nhập: ' + App.formatVND(totalEstCost) + '</span>' : '') +
+      '<span class="status-tag ' + (isGeminiLive ? 'status-success' : 'status-neutral') + '">' + (isGeminiLive ? 'Gemini AI trực tiếp' : 'Tóm tắt tự động') + '</span>' +
+      '</div>' +
       '</div>' +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;">' +
-        '<div style="' + cardStyle + '">' +
-          '<div style="' + labelStyle + '">1. Tổng quan kỳ nhập hàng</div>' +
-          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.tongQuan || 'Đề xuất nhập hàng dựa trên nhu cầu dự báo AI cộng đệm an toàn 40% tồn tối thiểu trừ tồn khả dụng.') + '</p>' +
-        '</div>' +
-        '<div style="' + cardStyle + '">' +
-          '<div style="' + labelStyle + '">2. Ưu tiên đặt hàng gấp</div>' +
-          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.uuTien || fallbackUuTien) + '</p>' +
-          (topChipsHtml ? '<div style="margin-top:8px;">' + topChipsHtml + '</div>' : '') +
-        '</div>' +
-        '<div style="' + cardStyle + '">' +
-          '<div style="' + labelStyle + '">3. Cảnh báo hàng cận hạn (&le; 7 ngày)</div>' +
-          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.canhBao || fallbackCanhBao) + '</p>' +
-          (expChipsHtml ? '<div style="margin-top:8px;">' + expChipsHtml + '</div>' : '') +
-        '</div>' +
-        '<div style="' + cardStyle + '">' +
-          '<div style="' + labelStyle + '">4. Khuyến nghị điều phối</div>' +
-          '<p style="' + textStyle + '">' + App.escapeHtml(parsed.hanhDong || fallbackHanhDong) + '</p>' +
-        '</div>' +
+      '<div style="' + cardStyle + '">' +
+      '<div style="' + labelStyle + '">1. Tổng quan kỳ nhập hàng</div>' +
+      '<p style="' + textStyle + '">' + App.escapeHtml(parsed.tongQuan || 'Đề xuất nhập hàng dựa trên nhu cầu dự báo AI cộng đệm an toàn 40% tồn tối thiểu trừ tồn khả dụng.') + '</p>' +
       '</div>' +
-    '</div>';
+      '<div style="' + cardStyle + '">' +
+      '<div style="' + labelStyle + '">2. Ưu tiên đặt hàng gấp</div>' +
+      '<p style="' + textStyle + '">' + App.escapeHtml(parsed.uuTien || fallbackUuTien) + '</p>' +
+      (topChipsHtml ? '<div style="margin-top:8px;">' + topChipsHtml + '</div>' : '') +
+      '</div>' +
+      '<div style="' + cardStyle + '">' +
+      '<div style="' + labelStyle + '">3. Cảnh báo hàng cận hạn (&le; 7 ngày)</div>' +
+      '<p style="' + textStyle + '">' + App.escapeHtml(parsed.canhBao || fallbackCanhBao) + '</p>' +
+      (expChipsHtml ? '<div style="margin-top:8px;">' + expChipsHtml + '</div>' : '') +
+      '</div>' +
+      '<div style="' + cardStyle + '">' +
+      '<div style="' + labelStyle + '">4. Khuyến nghị điều phối</div>' +
+      '<p style="' + textStyle + '">' + App.escapeHtml(parsed.hanhDong || fallbackHanhDong) + '</p>' +
+      '</div>' +
+      '</div>' +
+      '</div>';
   }
 
   // =========================================================================
@@ -2096,11 +2096,11 @@
     async function chonDeXuatNhapHang() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div>' +
-            '<h2>Đề xuất nhập hàng từ AI (Chỉ xem)</h2>' +
-            '<p>Kế hoạch nhập bổ sung được Quản lý chuỗi khởi tạo dựa trên mô hình dự báo và tồn kho khả dụng của ' + App.escapeHtml(branchDisplay) + '.</p>' +
-          '</div>' +
-          '<button type="button" class="btn btn-secondary" id="bp-cancel-btn">Huỷ</button>' +
+        '<div>' +
+        '<h2>Đề xuất nhập hàng từ AI (Chỉ xem)</h2>' +
+        '<p>Kế hoạch nhập bổ sung được Quản lý chuỗi khởi tạo dựa trên mô hình dự báo và tồn kho khả dụng của ' + App.escapeHtml(branchDisplay) + '.</p>' +
+        '</div>' +
+        '<button type="button" class="btn btn-secondary" id="bp-cancel-btn">Huỷ</button>' +
         '</div>' +
         '<div id="branch-prop-body"><div class="skeleton-block">Đang tải đề xuất nhập hàng mới nhất cho chi nhánh...</div></div>';
 
@@ -2130,7 +2130,7 @@
 
       bodyEl.innerHTML =
         '<div class="filter-bar">' +
-          '<div class="form-group grow"><label class="form-label" for="bp-select">Chọn đề xuất nhập hàng của chi nhánh</label><select class="form-control" id="bp-select">' + opts + '</select></div>' +
+        '<div class="form-group grow"><label class="form-label" for="bp-select">Chọn đề xuất nhập hàng của chi nhánh</label><select class="form-control" id="bp-select">' + opts + '</select></div>' +
         '</div>' +
         '<div id="bp-detail-slot"></div>';
 
@@ -2169,31 +2169,31 @@
           subtitle: 'Căn cứ đề xuất #' + b.proposal_id + ' · ' + (b.branch_name || '') + ' · Mô hình ' + (b.model_version || '—'),
           bodyHtml:
             '<div class="kv-grid">' +
-              '<div><div class="kv-item-label">Kỳ áp dụng</div><div class="kv-item-value num">' + App.formatDate(b.period_from) + ' – ' + App.formatDate(b.period_to) + '</div></div>' +
-              '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(p.unit || '') + '</div></div>' +
-              '<div><div class="kv-item-label">Tổng nhu cầu dự báo AI</div><div class="kv-item-value num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</div></div>' +
-              '<div><div class="kv-item-label">Đệm an toàn (40% min ' + (p.min_stock || 0) + ')</div><div class="kv-item-value num">' + App.formatNumber(p.safety_buffer || 0) + '</div></div>' +
-              '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</div></div>' +
-              '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatDecimal(it.near_exp_excluded || 0, 1) + '</div></div>' +
-              '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(it.proposed_qty || 0) + ' ' + App.escapeHtml(p.unit || '') + '</div></div>' +
-              '<div><div class="kv-item-label">Mã dự báo gốc</div><div class="kv-item-value num">#' + (b.forecast_id || '—') + '</div></div>' +
+            '<div><div class="kv-item-label">Kỳ áp dụng</div><div class="kv-item-value num">' + App.formatDate(b.period_from) + ' – ' + App.formatDate(b.period_to) + '</div></div>' +
+            '<div><div class="kv-item-label">Đơn vị tính</div><div class="kv-item-value">' + App.escapeHtml(p.unit || '') + '</div></div>' +
+            '<div><div class="kv-item-label">Tổng nhu cầu dự báo AI</div><div class="kv-item-value num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</div></div>' +
+            '<div><div class="kv-item-label">Đệm an toàn (40% min ' + (p.min_stock || 0) + ')</div><div class="kv-item-value num">' + App.formatNumber(p.safety_buffer || 0) + '</div></div>' +
+            '<div><div class="kv-item-label">Tồn khả dụng (&gt; 7 ngày)</div><div class="kv-item-value num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</div></div>' +
+            '<div><div class="kv-item-label">Loại trừ cận hạn (&le; 7 ngày)</div><div class="kv-item-value num text-warning">' + App.formatDecimal(it.near_exp_excluded || 0, 1) + '</div></div>' +
+            '<div><div class="kv-item-label">SL đề xuất nhập</div><div class="kv-item-value num text-accent">' + App.formatNumber(it.proposed_qty || 0) + ' ' + App.escapeHtml(p.unit || '') + '</div></div>' +
+            '<div><div class="kv-item-label">Mã dự báo gốc</div><div class="kv-item-value num">#' + (b.forecast_id || '—') + '</div></div>' +
             '</div>' +
             '<h4 style="margin:0 0 8px 0;font-size:14px;">Căn cứ dự báo chi tiết (' + fcRows.length + ' kỳ)</h4>' +
             (fcRows.length === 0
               ? App.renderEmptyState('Chưa có căn cứ dự báo chi tiết cho sản phẩm này')
               : '<div class="table-responsive mb-16" style="max-height:200px;overflow-y:auto;"><table class="data-table" style="min-width:360px;"><thead><tr><th>Ngày / Kỳ</th><th class="text-right">Nhu cầu dự báo</th></tr></thead><tbody>' +
-                fcRows.map(function (r) {
-                  return '<tr><td class="num">' + App.formatDate(r.period_date) + '</td><td class="text-right num fw-600">' + App.formatDecimal(r.predicted_qty || 0, 1) + '</td></tr>';
-                }).join('') +
-                '</tbody></table></div>') +
+              fcRows.map(function (r) {
+                return '<tr><td class="num">' + App.formatDate(r.period_date) + '</td><td class="text-right num fw-600">' + App.formatDecimal(r.predicted_qty || 0, 1) + '</td></tr>';
+              }).join('') +
+              '</tbody></table></div>') +
             '<h4 style="margin:0 0 8px 0;font-size:14px;">Lô tồn kho hiện tại (' + lots.length + ' lô)</h4>' +
             (lots.length === 0
               ? App.renderEmptyState('Hiện không có lô hàng nào trong kho')
               : '<div class="table-responsive"><table class="data-table" style="min-width:440px;"><thead><tr><th>Mã lô</th><th>Hạn dùng</th><th class="text-right">SL còn</th><th class="text-right">Còn lại</th><th>Khả dụng?</th></tr></thead><tbody>' +
-                lots.map(function (l) {
-                  return '<tr><td class="num">' + App.escapeHtml(l.code || '') + '</td><td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td><td class="text-right num">' + App.formatDecimal(l.qty_remaining || 0, 1) + '</td><td class="text-right num">' + l.days_left + ' ngày</td><td><span class="status-tag ' + (l.included ? 'status-success' : 'status-danger') + '">' + (l.included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td></tr>';
-                }).join('') +
-                '</tbody></table></div>'),
+              lots.map(function (l) {
+                return '<tr><td class="num">' + App.escapeHtml(l.code || '') + '</td><td class="num">' + (l.expiry_date ? App.formatDate(l.expiry_date) : '—') + '</td><td class="text-right num">' + App.formatDecimal(l.qty_remaining || 0, 1) + '</td><td class="text-right num">' + l.days_left + ' ngày</td><td><span class="status-tag ' + (l.included ? 'status-success' : 'status-danger') + '">' + (l.included ? 'Có' : 'Loại trừ (≤7d)') + '</span></td></tr>';
+              }).join('') +
+              '</tbody></table></div>'),
           footerHtml: '<button type="button" class="btn btn-secondary" id="bp-drawer-close">Đóng</button>',
           onMount: function () {
             document.getElementById('bp-drawer-close').addEventListener('click', App.closeDrawer);
@@ -2224,29 +2224,29 @@
 
       document.getElementById('bp-detail-slot').innerHTML =
         '<div class="kpi-strip">' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Kỳ áp dụng</div><div class="kpi-value" style="font-size:17px;">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div><div class="kpi-delta neutral">Ngày gửi: ' + App.escapeHtml(prop.created_at || '—') + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Người lập: ' + App.escapeHtml(prop.created_by_name || 'Quản lý chuỗi') + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImportQty) + '</div><div class="kpi-delta neutral">Mô hình: ' + App.escapeHtml(prop.model_version || '—') + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Kỳ áp dụng</div><div class="kpi-value" style="font-size:17px;">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div><div class="kpi-delta neutral">Ngày gửi: ' + App.escapeHtml(prop.created_at || '—') + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Người lập: ' + App.escapeHtml(prop.created_by_name || 'Quản lý chuỗi') + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImportQty) + '</div><div class="kpi-delta neutral">Mô hình: ' + App.escapeHtml(prop.model_version || '—') + '</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Chi tiết số lượng đề xuất nhập theo sản phẩm</h3><span class="card-subtitle">Bấm một sản phẩm để xem căn cứ dự báo và lô tồn kho</span></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-            '<th>Mã SP</th><th>Tên sản phẩm</th><th>ĐVT</th><th class="text-right">Nhu cầu dự báo</th><th class="text-right">Tồn kho khả dụng</th><th class="text-right">SL đề xuất nhập</th><th>Ghi chú</th>' +
-          '</tr></thead><tbody>' +
-          paged.rows.map(function (it) {
-            var needImport = Number(it.proposed_qty || 0) > 0;
-            return '<tr class="row-clickable bp-item-row" data-pid="' + it.product_id + '">' +
-              '<td class="num">' + App.escapeHtml(it.product_code || '') + '</td>' +
-              '<td class="fw-600">' + App.escapeHtml(it.product_name || '') + '</td>' +
-              '<td>' + App.escapeHtml(it.unit || '') + '</td>' +
-              '<td class="text-right num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</td>' +
-              '<td class="text-right num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</td>' +
-              '<td class="text-right num fw-700 ' + (needImport ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty || 0) + '</td>' +
-              '<td>' + (needImport ? '<span class="status-tag status-info">Cần nhập bổ sung</span>' : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') + '</td>' +
+        '<div class="card-header"><h3 class="card-title">Chi tiết số lượng đề xuất nhập theo sản phẩm</h3><span class="card-subtitle">Bấm một sản phẩm để xem căn cứ dự báo và lô tồn kho</span></div>' +
+        '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+        '<th>Mã SP</th><th>Tên sản phẩm</th><th>ĐVT</th><th class="text-right">Nhu cầu dự báo</th><th class="text-right">Tồn kho khả dụng</th><th class="text-right">SL đề xuất nhập</th><th>Ghi chú</th>' +
+        '</tr></thead><tbody>' +
+        paged.rows.map(function (it) {
+          var needImport = Number(it.proposed_qty || 0) > 0;
+          return '<tr class="row-clickable bp-item-row" data-pid="' + it.product_id + '">' +
+            '<td class="num">' + App.escapeHtml(it.product_code || '') + '</td>' +
+            '<td class="fw-600">' + App.escapeHtml(it.product_name || '') + '</td>' +
+            '<td>' + App.escapeHtml(it.unit || '') + '</td>' +
+            '<td class="text-right num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</td>' +
+            '<td class="text-right num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</td>' +
+            '<td class="text-right num fw-700 ' + (needImport ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty || 0) + '</td>' +
+            '<td>' + (needImport ? '<span class="status-tag status-info">Cần nhập bổ sung</span>' : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') + '</td>' +
             '</tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          App.renderPagination(paged, 'bp-items') +
+        }).join('') +
+        '</tbody></table></div>' +
+        App.renderPagination(paged, 'bp-items') +
         '</div>' +
         renderReplenishmentGeminiCard(prop.branch_name || branchDisplay, items, prop.explanation, true);
 
@@ -2275,13 +2275,13 @@
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>Báo cáo doanh thu chuỗi cửa hàng</h2><p>Theo dõi doanh thu, sản lượng và lợi nhuận gộp theo ngày, tháng, quý hoặc năm.</p></div></div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group"><label class="form-label" for="rev-branch">Phạm vi</label><select class="form-control" id="rev-branch"><option value="">Toàn chuỗi</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="rev-gran">Chu kỳ gộp</label>' +
-          '<select class="form-control" id="rev-gran"><option value="DAY">Theo ngày</option><option value="MONTH">Theo tháng</option><option value="QUARTER">Theo quý</option><option value="YEAR">Theo năm</option></select>' +
-        '</div>' +
-        '<div class="form-group"><label class="form-label" for="rev-from">Từ ngày</label><input type="date" class="form-control" id="rev-from" value="' + shiftIsoDate(today, -89) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="rev-to">Đến ngày</label><input type="date" class="form-control" id="rev-to" value="' + today + '"></div>' +
-        '<button type="button" class="btn btn-primary" id="rev-apply-btn">Xem báo cáo</button>' +
+      '<div class="form-group"><label class="form-label" for="rev-branch">Phạm vi</label><select class="form-control" id="rev-branch"><option value="">Toàn chuỗi</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="rev-gran">Chu kỳ gộp</label>' +
+      '<select class="form-control" id="rev-gran"><option value="DAY">Theo ngày</option><option value="MONTH">Theo tháng</option><option value="QUARTER">Theo quý</option><option value="YEAR">Theo năm</option></select>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label" for="rev-from">Từ ngày</label><input type="date" class="form-control" id="rev-from" value="' + shiftIsoDate(today, -89) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="rev-to">Đến ngày</label><input type="date" class="form-control" id="rev-to" value="' + today + '"></div>' +
+      '<button type="button" class="btn btn-primary" id="rev-apply-btn">Xem báo cáo</button>' +
       '</div>' +
       '<div id="rev-error-slot"></div>' +
       '<div id="rev-body-slot"><div class="skeleton-block">Đang tải báo cáo doanh thu...</div></div>';
@@ -2333,24 +2333,24 @@
 
       bodySlot.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div><div class="kpi-delta neutral">' + sortedKeys.length + ' kỳ dữ liệu</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeName) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div><div class="kpi-delta up">Biên lợi nhuận TB: ' + App.formatDecimal(avgMargin, 1) + '%</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(kpi.revenue) + '</div><div class="kpi-delta neutral">' + sortedKeys.length + ' kỳ dữ liệu</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Tổng sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(scopeName) + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Tổng lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(kpi.profit) + '</div><div class="kpi-delta up">Biên lợi nhuận TB: ' + App.formatDecimal(avgMargin, 1) + '%</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Biểu đồ doanh thu &amp; lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-          '<div class="chart-box"><canvas id="chain-rev-chart"></canvas></div>' +
+        '<div class="card-header"><h3 class="card-title">Biểu đồ doanh thu &amp; lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+        '<div class="chart-box"><canvas id="chain-rev-chart"></canvas></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng số liệu chi tiết</h3></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên lợi nhuận</th></tr></thead><tbody>' +
-          pagedKeys.rows.map(function (k) {
-            var b = buckets[k];
-            var margin = b.revenue > 0 ? (b.profit / b.revenue) * 100 : 0;
-            return '<tr><td class="num fw-600">' + (gran === 'DAY' ? App.formatDate(k) : App.escapeHtml(k)) + '</td><td class="text-right num">' + App.formatNumber(b.quantity) + '</td><td class="text-right num">' + App.formatVND(b.revenue) + '</td><td class="text-right num text-success">' + App.formatVND(b.profit) + '</td><td class="text-right num">' + App.formatDecimal(margin, 1) + '%</td></tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          App.renderPagination(pagedKeys, 'chain-rev') +
+        '<div class="card-header"><h3 class="card-title">Bảng số liệu chi tiết</h3></div>' +
+        '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên lợi nhuận</th></tr></thead><tbody>' +
+        pagedKeys.rows.map(function (k) {
+          var b = buckets[k];
+          var margin = b.revenue > 0 ? (b.profit / b.revenue) * 100 : 0;
+          return '<tr><td class="num fw-600">' + (gran === 'DAY' ? App.formatDate(k) : App.escapeHtml(k)) + '</td><td class="text-right num">' + App.formatNumber(b.quantity) + '</td><td class="text-right num">' + App.formatVND(b.revenue) + '</td><td class="text-right num text-success">' + App.formatVND(b.profit) + '</td><td class="text-right num">' + App.formatDecimal(margin, 1) + '%</td></tr>';
+        }).join('') +
+        '</tbody></table></div>' +
+        App.renderPagination(pagedKeys, 'chain-rev') +
         '</div>';
 
       App.bindPagination('chain-rev', function (next) {
@@ -2463,11 +2463,11 @@
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>Doanh thu theo sản phẩm và nhóm hàng</h2><p>Phân tích đóng góp doanh thu, sản lượng và lợi nhuận gộp từng mặt hàng và nhóm hàng từ dữ liệu thực tế.</p></div></div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group"><label class="form-label" for="pr-branch">Chi nhánh</label><select class="form-control" id="pr-branch"><option value="">Toàn chuỗi</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="pr-cat">Nhóm hàng</label><select class="form-control" id="pr-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="pr-from">Từ ngày</label><input type="date" class="form-control" id="pr-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="pr-to">Đến ngày</label><input type="date" class="form-control" id="pr-to" value="' + today + '"></div>' +
-        '<button type="button" class="btn btn-primary" id="pr-apply">Lọc dữ liệu</button>' +
+      '<div class="form-group"><label class="form-label" for="pr-branch">Chi nhánh</label><select class="form-control" id="pr-branch"><option value="">Toàn chuỗi</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="pr-cat">Nhóm hàng</label><select class="form-control" id="pr-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="pr-from">Từ ngày</label><input type="date" class="form-control" id="pr-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="pr-to">Đến ngày</label><input type="date" class="form-control" id="pr-to" value="' + today + '"></div>' +
+      '<button type="button" class="btn btn-primary" id="pr-apply">Lọc dữ liệu</button>' +
       '</div>' +
       '<div id="pr-error-slot"></div>' +
       '<div id="pr-body"><div class="skeleton-block">Đang tải dữ liệu doanh thu sản phẩm...</div></div>';
@@ -2498,8 +2498,8 @@
 
       var tabBar =
         '<div class="tabs-bar">' +
-          '<button type="button" class="tab-btn' + (state.activeTab === 'PRODUCTS' ? ' active' : '') + '" data-pr-tab="PRODUCTS">Theo sản phẩm (' + prodList.length + ')</button>' +
-          '<button type="button" class="tab-btn' + (state.activeTab === 'CATEGORIES' ? ' active' : '') + '" data-pr-tab="CATEGORIES">Theo nhóm hàng (' + catList.length + ')</button>' +
+        '<button type="button" class="tab-btn' + (state.activeTab === 'PRODUCTS' ? ' active' : '') + '" data-pr-tab="PRODUCTS">Theo sản phẩm (' + prodList.length + ')</button>' +
+        '<button type="button" class="tab-btn' + (state.activeTab === 'CATEGORIES' ? ' active' : '') + '" data-pr-tab="CATEGORIES">Theo nhóm hàng (' + catList.length + ')</button>' +
         '</div>';
 
       var activeHtml = '';
@@ -2509,7 +2509,7 @@
         activeHtml =
           '<div class="chart-box mb-20"><canvas id="pr-chart"></canvas></div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-            '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th>' +
+          '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th>' +
           '</tr></thead><tbody>' +
           pagedProd.rows.map(function (it) {
             var share = totalRev > 0 ? (Number(it.revenue || 0) / totalRev) * 100 : 0;
@@ -2521,7 +2521,7 @@
               '<td class="text-right num fw-600">' + App.formatVND(it.revenue) + '</td>' +
               '<td class="text-right num text-success">' + App.formatVND(it.profit) + '</td>' +
               '<td class="text-right num">' + App.formatDecimal(share, 1) + '%</td>' +
-            '</tr>';
+              '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(pagedProd, 'pr-prod');
@@ -2531,7 +2531,7 @@
         activeHtml =
           '<div class="chart-box-sm mb-20"><canvas id="pr-chart"></canvas></div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-            '<th>Nhóm hàng</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th>' +
+          '<th>Nhóm hàng</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th>' +
           '</tr></thead><tbody>' +
           pagedCat.rows.map(function (it) {
             var share = totalRev > 0 ? (Number(it.revenue || 0) / totalRev) * 100 : 0;
@@ -2541,7 +2541,7 @@
               '<td class="text-right num fw-600">' + App.formatVND(it.revenue) + '</td>' +
               '<td class="text-right num text-success">' + App.formatVND(it.profit) + '</td>' +
               '<td class="text-right num">' + App.formatDecimal(share, 1) + '%</td>' +
-            '</tr>';
+              '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(pagedCat, 'pr-cat');
@@ -2549,13 +2549,13 @@
 
       body.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(totalRev) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng sản lượng</div><div class="kpi-value">' + App.formatNumber(totalQty) + '</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Tổng lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(totalProfit) + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu</div><div class="kpi-value">' + App.formatVND(totalRev) + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Tổng sản lượng</div><div class="kpi-value">' + App.formatNumber(totalQty) + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Tổng lợi nhuận gộp</div><div class="kpi-value">' + App.formatVND(totalProfit) + '</div></div>' +
         '</div>' +
         '<div class="card">' +
-          tabBar +
-          activeHtml +
+        tabBar +
+        activeHtml +
         '</div>';
 
       document.querySelectorAll('[data-pr-tab]').forEach(function (btn) {
@@ -2690,15 +2690,15 @@
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>Phân tích sức bán (Bán chạy / Bán chậm)</h2><p>Xếp hạng tốc độ tiêu thụ, số ngày tồn kho và phân loại nhóm bán hàng theo dữ liệu lịch sử thực tế.</p></div></div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="sp-search">Tìm kiếm</label><input type="text" class="form-control" id="sp-search" placeholder="Mã SP hoặc tên sản phẩm..."></div>' +
-        '<div class="form-group"><label class="form-label" for="sp-branch">Phạm vi</label><select class="form-control" id="sp-branch"><option value="">Toàn chuỗi</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="sp-cat">Nhóm hàng</label><select class="form-control" id="sp-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="sp-class">Phân loại</label>' +
-          '<select class="form-control" id="sp-class"><option value="">Tất cả</option><option value="FAST">Bán chạy</option><option value="MEDIUM">Bình thường</option><option value="SLOW">Bán chậm</option></select>' +
-        '</div>' +
-        '<div class="form-group"><label class="form-label" for="sp-from">Từ ngày</label><input type="date" class="form-control" id="sp-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="sp-to">Đến ngày</label><input type="date" class="form-control" id="sp-to" value="' + today + '"></div>' +
-        '<button type="button" class="btn btn-primary" id="sp-apply">Phân tích</button>' +
+      '<div class="form-group grow"><label class="form-label" for="sp-search">Tìm kiếm</label><input type="text" class="form-control" id="sp-search" placeholder="Mã SP hoặc tên sản phẩm..."></div>' +
+      '<div class="form-group"><label class="form-label" for="sp-branch">Phạm vi</label><select class="form-control" id="sp-branch"><option value="">Toàn chuỗi</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="sp-cat">Nhóm hàng</label><select class="form-control" id="sp-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="sp-class">Phân loại</label>' +
+      '<select class="form-control" id="sp-class"><option value="">Tất cả</option><option value="FAST">Bán chạy</option><option value="MEDIUM">Bình thường</option><option value="SLOW">Bán chậm</option></select>' +
+      '</div>' +
+      '<div class="form-group"><label class="form-label" for="sp-from">Từ ngày</label><input type="date" class="form-control" id="sp-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="sp-to">Đến ngày</label><input type="date" class="form-control" id="sp-to" value="' + today + '"></div>' +
+      '<button type="button" class="btn btn-primary" id="sp-apply">Phân tích</button>' +
       '</div>' +
       '<div id="sp-error-slot"></div>' +
       '<div id="sp-body"><div class="skeleton-block">Đang phân tích sức bán...</div></div>';
@@ -2741,35 +2741,35 @@
 
       body.innerHTML =
         '<div class="kpi-grid">' +
-          '<div class="kpi-card"><div class="kpi-label">Sản phẩm bán chạy</div><div class="kpi-value text-success">' + Number(summary.fast_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán &ge; 50 trong kỳ</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Sản phẩm bình thường</div><div class="kpi-value">' + Number(summary.medium_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán từ 15 – 49 trong kỳ</div></div>' +
-          '<div class="kpi-card"><div class="kpi-label">Sản phẩm bán chậm</div><div class="kpi-value text-danger">' + Number(summary.slow_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán &lt; 15 trong kỳ</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Sản phẩm bán chạy</div><div class="kpi-value text-success">' + Number(summary.fast_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán &ge; 50 trong kỳ</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Sản phẩm bình thường</div><div class="kpi-value">' + Number(summary.medium_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán từ 15 – 49 trong kỳ</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Sản phẩm bán chậm</div><div class="kpi-value text-danger">' + Number(summary.slow_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán &lt; 15 trong kỳ</div></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng xếp hạng sức bán (' + App.formatDate(state.cachedFrom) + ' – ' + App.formatDate(state.cachedTo) + ')</h3><span class="card-subtitle">Bấm một sản phẩm để xem chi tiết tồn kho theo lô</span></div>' +
-          (perf.length === 0
-            ? App.renderEmptyState('Không có sản phẩm phù hợp điều kiện lọc')
-            : '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-                '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th>' +
-                '<th class="text-right">Tổng bán</th><th class="text-right">TB/ngày</th><th class="text-right">Ngày tồn kho</th><th class="text-right">Từ lần bán cuối</th><th class="text-right">Sell-through %</th><th>Phân loại</th>' +
-              '</tr></thead><tbody>' +
-              paged.rows.map(function (row) {
-                var lbl = classLabel(row.class_sell);
-                var tagCls = row.class_sell === 'FAST' ? 'status-success' : (row.class_sell === 'SLOW' ? 'status-danger' : 'status-info');
-                return '<tr class="row-clickable sp-prod-row" data-pid="' + row.product_id + '">' +
-                  '<td class="num">' + App.escapeHtml(row.product_code || '') + '</td>' +
-                  '<td class="fw-600">' + App.escapeHtml(row.product_name || '') + '</td>' +
-                  '<td>' + App.escapeHtml(row.category_name || '') + '</td>' +
-                  '<td class="text-right num">' + App.formatNumber(row.total_sold) + '</td>' +
-                  '<td class="text-right num">' + App.formatDecimal(row.avg_daily_sales, 2) + '</td>' +
-                  '<td class="text-right num">' + (Number(row.days_of_stock) >= 999 ? '—' : App.formatDecimal(row.days_of_stock, 1) + ' ngày') + '</td>' +
-                  '<td class="text-right num">' + (row.last_sale_date ? (Number(row.days_since_last_sale || 0) + ' ngày') : 'Chưa bán') + '</td>' +
-                  '<td class="text-right num fw-600">' + App.formatDecimal(row.sell_through_rate || 0, 1) + '%</td>' +
-                  '<td><span class="status-tag ' + tagCls + '">' + App.escapeHtml(lbl) + '</span></td>' +
-                '</tr>';
-              }).join('') +
-              '</tbody></table></div>' +
-              App.renderPagination(paged, 'sp-list')) +
+        '<div class="card-header"><h3 class="card-title">Bảng xếp hạng sức bán (' + App.formatDate(state.cachedFrom) + ' – ' + App.formatDate(state.cachedTo) + ')</h3><span class="card-subtitle">Bấm một sản phẩm để xem chi tiết tồn kho theo lô</span></div>' +
+        (perf.length === 0
+          ? App.renderEmptyState('Không có sản phẩm phù hợp điều kiện lọc')
+          : '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+          '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th>' +
+          '<th class="text-right">Tổng bán</th><th class="text-right">TB/ngày</th><th class="text-right">Ngày tồn kho</th><th class="text-right">Từ lần bán cuối</th><th class="text-right">Sell-through %</th><th>Phân loại</th>' +
+          '</tr></thead><tbody>' +
+          paged.rows.map(function (row) {
+            var lbl = classLabel(row.class_sell);
+            var tagCls = row.class_sell === 'FAST' ? 'status-success' : (row.class_sell === 'SLOW' ? 'status-danger' : 'status-info');
+            return '<tr class="row-clickable sp-prod-row" data-pid="' + row.product_id + '">' +
+              '<td class="num">' + App.escapeHtml(row.product_code || '') + '</td>' +
+              '<td class="fw-600">' + App.escapeHtml(row.product_name || '') + '</td>' +
+              '<td>' + App.escapeHtml(row.category_name || '') + '</td>' +
+              '<td class="text-right num">' + App.formatNumber(row.total_sold) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(row.avg_daily_sales, 2) + '</td>' +
+              '<td class="text-right num">' + (Number(row.days_of_stock) >= 999 ? '—' : App.formatDecimal(row.days_of_stock, 1) + ' ngày') + '</td>' +
+              '<td class="text-right num">' + (row.last_sale_date ? (Number(row.days_since_last_sale || 0) + ' ngày') : 'Chưa bán') + '</td>' +
+              '<td class="text-right num fw-600">' + App.formatDecimal(row.sell_through_rate || 0, 1) + '%</td>' +
+              '<td><span class="status-tag ' + tagCls + '">' + App.escapeHtml(lbl) + '</span></td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table></div>' +
+          App.renderPagination(paged, 'sp-list')) +
         '</div>';
 
       document.querySelectorAll('.sp-prod-row').forEach(function (tr) {
@@ -2840,12 +2840,12 @@
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>So sánh hiệu quả giữa các chi nhánh</h2><p>Chọn từ hai chi nhánh trở lên để đối chiếu doanh thu, sản lượng và lợi nhuận gộp.</p></div></div>' +
       '<div class="card mb-20">' +
-        '<div class="form-group"><span class="form-label">Chọn chi nhánh cần so sánh (ít nhất 2 chi nhánh)</span><div class="checkbox-list" id="cb-branch-list"><span class="text-muted">Đang tải danh sách chi nhánh...</span></div></div>' +
-        '<div class="filter-bar" style="padding:0;border:none;margin:10px 0 0 0;">' +
-          '<div class="form-group"><label class="form-label" for="cb-from">Từ ngày</label><input type="date" class="form-control" id="cb-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
-          '<div class="form-group"><label class="form-label" for="cb-to">Đến ngày</label><input type="date" class="form-control" id="cb-to" value="' + today + '"></div>' +
-          '<button type="button" class="btn btn-primary" id="cb-run-btn">So sánh chi nhánh</button>' +
-        '</div>' +
+      '<div class="form-group"><span class="form-label">Chọn chi nhánh cần so sánh (ít nhất 2 chi nhánh)</span><div class="checkbox-list" id="cb-branch-list"><span class="text-muted">Đang tải danh sách chi nhánh...</span></div></div>' +
+      '<div class="filter-bar" style="padding:0;border:none;margin:10px 0 0 0;">' +
+      '<div class="form-group"><label class="form-label" for="cb-from">Từ ngày</label><input type="date" class="form-control" id="cb-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="cb-to">Đến ngày</label><input type="date" class="form-control" id="cb-to" value="' + today + '"></div>' +
+      '<button type="button" class="btn btn-primary" id="cb-run-btn">So sánh chi nhánh</button>' +
+      '</div>' +
       '</div>' +
       '<div id="cb-error-slot"></div>' +
       '<div id="cb-body"></div>';
@@ -2936,8 +2936,8 @@
               text: noData.length > 0
                 ? noData.map(function (x) { return x.name; }).join(', ') + ' chưa phát sinh dữ liệu bán hàng trong giai đoạn đã chọn; cần kiểm tra tiến độ nhập dữ liệu.'
                 : (leader.branch_id !== laggard.branch_id
-                    ? laggard.name + ' có doanh thu thấp nhất (' + App.formatVND(laggard.revenue) + '), cần rà soát cơ cấu mặt hàng bán chạy và tồn kho bổ sung.'
-                    : 'Các chi nhánh đang vận hành tương đồng.')
+                  ? laggard.name + ' có doanh thu thấp nhất (' + App.formatVND(laggard.revenue) + '), cần rà soát cơ cấu mặt hàng bán chạy và tồn kho bổ sung.'
+                  : 'Các chi nhánh đang vận hành tương đồng.')
             },
             {
               label: 'Nhận định dựa trên số liệu',
@@ -2957,24 +2957,24 @@
 
         body.innerHTML =
           '<div class="kpi-grid">' +
-            '<div class="kpi-card"><div class="kpi-label">Số chi nhánh đối chiếu</div><div class="kpi-value">' + results.length + '</div><div class="kpi-delta neutral">' + withData.length + ' chi nhánh có dữ liệu</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu nhóm</div><div class="kpi-value">' + App.formatVND(totalChainRev) + '</div></div>' +
-            '<div class="kpi-card"><div class="kpi-label">Tổng lợi nhuận gộp nhóm</div><div class="kpi-value">' + App.formatVND(totalChainProf) + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Số chi nhánh đối chiếu</div><div class="kpi-value">' + results.length + '</div><div class="kpi-delta neutral">' + withData.length + ' chi nhánh có dữ liệu</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Tổng doanh thu nhóm</div><div class="kpi-value">' + App.formatVND(totalChainRev) + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Tổng lợi nhuận gộp nhóm</div><div class="kpi-value">' + App.formatVND(totalChainProf) + '</div></div>' +
           '</div>' +
           '<div class="card mb-20">' +
-            '<div class="card-header"><h3 class="card-title">Biểu đồ đối chiếu doanh thu &amp; lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-            '<div class="chart-box"><canvas id="cb-chart"></canvas></div>' +
+          '<div class="card-header"><h3 class="card-title">Biểu đồ đối chiếu doanh thu &amp; lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+          '<div class="chart-box"><canvas id="cb-chart"></canvas></div>' +
           '</div>' +
           '<div class="card mb-20">' +
-            '<div class="card-header"><h3 class="card-title">Bảng số liệu so sánh</h3></div>' +
-            '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chi nhánh</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th>Tình trạng dữ liệu</th></tr></thead><tbody>' +
-            results.map(function (r) {
-              if (!r.hasData) {
-                return '<tr><td class="fw-600">' + App.escapeHtml(r.name) + '</td><td class="text-right num">—</td><td class="text-right num">—</td><td class="text-right num">—</td><td><span class="status-tag status-warning">Chưa có dữ liệu</span></td></tr>';
-              }
-              return '<tr><td class="fw-600">' + App.escapeHtml(r.name) + '</td><td class="text-right num">' + App.formatNumber(r.quantity) + '</td><td class="text-right num fw-600">' + App.formatVND(r.revenue) + '</td><td class="text-right num text-success">' + App.formatVND(r.profit) + '</td><td><span class="status-tag status-success">Đủ dữ liệu</span></td></tr>';
-            }).join('') +
-            '</tbody></table></div>' +
+          '<div class="card-header"><h3 class="card-title">Bảng số liệu so sánh</h3></div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chi nhánh</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th>Tình trạng dữ liệu</th></tr></thead><tbody>' +
+          results.map(function (r) {
+            if (!r.hasData) {
+              return '<tr><td class="fw-600">' + App.escapeHtml(r.name) + '</td><td class="text-right num">—</td><td class="text-right num">—</td><td class="text-right num">—</td><td><span class="status-tag status-warning">Chưa có dữ liệu</span></td></tr>';
+            }
+            return '<tr><td class="fw-600">' + App.escapeHtml(r.name) + '</td><td class="text-right num">' + App.formatNumber(r.quantity) + '</td><td class="text-right num fw-600">' + App.formatVND(r.revenue) + '</td><td class="text-right num text-success">' + App.formatVND(r.profit) + '</td><td><span class="status-tag status-success">Đủ dữ liệu</span></td></tr>';
+          }).join('') +
+          '</tbody></table></div>' +
           '</div>' +
           renderStructuredAiBox('Tóm tắt phân tích từ số liệu', insightSections);
 
@@ -3019,12 +3019,12 @@
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>So sánh kết quả kinh doanh giữa hai giai đoạn</h2><p>Đo lường biến động tuyệt đối và phần trăm tăng trưởng giữa Giai đoạn A và Giai đoạn B.</p></div></div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group"><label class="form-label" for="cp-branch">Phạm vi</label><select class="form-control" id="cp-branch"><option value="">Toàn chuỗi</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="cp-a-from">Giai đoạn A - Từ</label><input type="date" class="form-control" id="cp-a-from" value="' + shiftIsoDate(today, -59) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="cp-a-to">Giai đoạn A - Đến</label><input type="date" class="form-control" id="cp-a-to" value="' + shiftIsoDate(today, -30) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="cp-b-from">Giai đoạn B - Từ</label><input type="date" class="form-control" id="cp-b-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
-        '<div class="form-group"><label class="form-label" for="cp-b-to">Giai đoạn B - Đến</label><input type="date" class="form-control" id="cp-b-to" value="' + today + '"></div>' +
-        '<button type="button" class="btn btn-primary" id="cp-run">So sánh</button>' +
+      '<div class="form-group"><label class="form-label" for="cp-branch">Phạm vi</label><select class="form-control" id="cp-branch"><option value="">Toàn chuỗi</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="cp-a-from">Giai đoạn A - Từ</label><input type="date" class="form-control" id="cp-a-from" value="' + shiftIsoDate(today, -59) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="cp-a-to">Giai đoạn A - Đến</label><input type="date" class="form-control" id="cp-a-to" value="' + shiftIsoDate(today, -30) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="cp-b-from">Giai đoạn B - Từ</label><input type="date" class="form-control" id="cp-b-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="cp-b-to">Giai đoạn B - Đến</label><input type="date" class="form-control" id="cp-b-to" value="' + today + '"></div>' +
+      '<button type="button" class="btn btn-primary" id="cp-run">So sánh</button>' +
       '</div>' +
       '<div id="cp-error-slot"></div>' +
       '<div id="cp-body"><div class="skeleton-block">Đang tải dữ liệu so sánh hai giai đoạn...</div></div>';
@@ -3088,42 +3088,42 @@
 
         body.innerHTML =
           '<div class="kpi-grid">' +
-            metrics.map(function (m) {
-              var diff = m.b - m.a;
-              var pct = m.a > 0 ? (diff / m.a) * 100 : null;
-              var fmt = m.isMoney ? App.formatVND : App.formatNumber;
-              return (
-                '<div class="kpi-card">' +
-                  '<div class="kpi-label">' + m.label + ' (Giai đoạn B)</div>' +
-                  '<div class="kpi-value">' + fmt(m.b) + '</div>' +
-                  '<div class="kpi-delta ' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '▲ +' : '▼ ') + (pct === null ? '—' : App.formatDecimal(Math.abs(pct), 1) + '%') + ' so với Giai đoạn A</div>' +
-                '</div>'
-              );
-            }).join('') +
+          metrics.map(function (m) {
+            var diff = m.b - m.a;
+            var pct = m.a > 0 ? (diff / m.a) * 100 : null;
+            var fmt = m.isMoney ? App.formatVND : App.formatNumber;
+            return (
+              '<div class="kpi-card">' +
+              '<div class="kpi-label">' + m.label + ' (Giai đoạn B)</div>' +
+              '<div class="kpi-value">' + fmt(m.b) + '</div>' +
+              '<div class="kpi-delta ' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '▲ +' : '▼ ') + (pct === null ? '—' : App.formatDecimal(Math.abs(pct), 1) + '%') + ' so với Giai đoạn A</div>' +
+              '</div>'
+            );
+          }).join('') +
           '</div>' +
           '<div class="card mb-20">' +
-            '<div class="card-header"><h3 class="card-title">Bảng đối chiếu Giai đoạn A và Giai đoạn B</h3></div>' +
-            '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-              '<th>Chỉ số</th><th class="text-right">Giai đoạn A (' + App.formatDate(af) + ' – ' + App.formatDate(at) + ')</th><th class="text-right">Giai đoạn B (' + App.formatDate(bf) + ' – ' + App.formatDate(bt) + ')</th><th class="text-right">Chênh lệch (B - A)</th><th class="text-right">Thay đổi (%)</th>' +
-            '</tr></thead><tbody>' +
-            metrics.map(function (m) {
-              var diff = m.b - m.a;
-              var pct = m.a > 0 ? (diff / m.a) * 100 : null;
-              var cls = diff >= 0 ? 'text-success' : 'text-danger';
-              var fmt = m.isMoney ? App.formatVND : App.formatNumber;
-              return '<tr>' +
-                '<td class="fw-600">' + m.label + '</td>' +
-                '<td class="text-right num">' + fmt(m.a) + '</td>' +
-                '<td class="text-right num fw-600">' + fmt(m.b) + '</td>' +
-                '<td class="text-right num fw-600 ' + cls + '">' + (diff >= 0 ? '+' : '') + fmt(diff) + '</td>' +
-                '<td class="text-right num fw-600 ' + cls + '">' + (pct === null ? '—' : (diff >= 0 ? '+' : '') + App.formatDecimal(pct, 1) + '%') + '</td>' +
+          '<div class="card-header"><h3 class="card-title">Bảng đối chiếu Giai đoạn A và Giai đoạn B</h3></div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+          '<th>Chỉ số</th><th class="text-right">Giai đoạn A (' + App.formatDate(af) + ' – ' + App.formatDate(at) + ')</th><th class="text-right">Giai đoạn B (' + App.formatDate(bf) + ' – ' + App.formatDate(bt) + ')</th><th class="text-right">Chênh lệch (B - A)</th><th class="text-right">Thay đổi (%)</th>' +
+          '</tr></thead><tbody>' +
+          metrics.map(function (m) {
+            var diff = m.b - m.a;
+            var pct = m.a > 0 ? (diff / m.a) * 100 : null;
+            var cls = diff >= 0 ? 'text-success' : 'text-danger';
+            var fmt = m.isMoney ? App.formatVND : App.formatNumber;
+            return '<tr>' +
+              '<td class="fw-600">' + m.label + '</td>' +
+              '<td class="text-right num">' + fmt(m.a) + '</td>' +
+              '<td class="text-right num fw-600">' + fmt(m.b) + '</td>' +
+              '<td class="text-right num fw-600 ' + cls + '">' + (diff >= 0 ? '+' : '') + fmt(diff) + '</td>' +
+              '<td class="text-right num fw-600 ' + cls + '">' + (pct === null ? '—' : (diff >= 0 ? '+' : '') + App.formatDecimal(pct, 1) + '%') + '</td>' +
               '</tr>';
-            }).join('') +
-            '</tbody></table></div>' +
+          }).join('') +
+          '</tbody></table></div>' +
           '</div>' +
           '<div class="card">' +
-            '<div class="card-header"><h3 class="card-title">Biểu đồ so sánh Doanh thu và Lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-            '<div class="chart-box-sm"><canvas id="cp-chart"></canvas></div>' +
+          '<div class="card-header"><h3 class="card-title">Biểu đồ so sánh Doanh thu và Lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
+          '<div class="chart-box-sm"><canvas id="cp-chart"></canvas></div>' +
           '</div>';
 
         App.renderChart('cp-chart', function (colors) {
@@ -3170,11 +3170,11 @@
     async function DuBaoTieuThu() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Dự báo nhu cầu tiêu thụ (AI)</h2><p>Khởi chạy dự báo sản lượng theo ngày, tuần hoặc tháng dựa trên dữ liệu bán hàng lịch sử và mô hình AI đang kích hoạt.</p></div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn btn-secondary" id="fc-cancel-btn">Huỷ</button>' +
-            '<a href="forecast-history.html" class="btn btn-secondary">Lịch sử dự báo</a>' +
-          '</div>' +
+        '<div><h2>Dự báo nhu cầu tiêu thụ (AI)</h2><p>Khởi chạy dự báo sản lượng theo ngày, tuần hoặc tháng dựa trên dữ liệu bán hàng lịch sử và mô hình AI đang kích hoạt.</p></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-secondary" id="fc-cancel-btn">Huỷ</button>' +
+        '<a href="forecast-history.html" class="btn btn-secondary">Lịch sử dự báo</a>' +
+        '</div>' +
         '</div>' +
         '<div id="fc-main-slot"><div class="skeleton-block">Đang tải cấu hình dự báo...</div></div>';
 
@@ -3213,29 +3213,29 @@
 
       document.getElementById('fc-main-slot').innerHTML =
         '<div class="grid-config-main">' +
-          '<div class="card">' +
-            '<div class="card-header"><h3 class="card-title">Cấu hình tham số dự báo</h3></div>' +
-            modelBannerHtml +
-            '<div style="display:grid;gap:12px;">' +
-              '<div class="form-group"><label class="form-label" for="fc-branch">Phạm vi chi nhánh</label><select class="form-control" id="fc-branch">' + branchOpts + '</select></div>' +
-              '<div class="form-group"><label class="form-label" for="fc-cat">Nhóm hàng</label><select class="form-control" id="fc-cat">' + catOpts + '</select></div>' +
-              '<div class="form-group"><label class="form-label" for="fc-prod">Sản phẩm</label><select class="form-control" id="fc-prod">' + prodOpts + '</select></div>' +
-              '<div class="form-group"><label class="form-label" for="fc-gran">Độ chi tiết</label>' +
-                '<select class="form-control" id="fc-gran"><option value="DAILY">Theo ngày (DAILY)</option><option value="WEEKLY">Theo tuần (WEEKLY)</option><option value="MONTHLY">Theo tháng (MONTHLY)</option></select>' +
-              '</div>' +
-              '<div class="form-group"><label class="form-label" for="fc-from">Dự báo từ</label><input type="date" class="form-control" id="fc-from" value="' + shiftIsoDate(today, 1) + '"></div>' +
-              '<div class="form-group"><label class="form-label" for="fc-to">Dự báo đến</label><input type="date" class="form-control" id="fc-to" value="' + shiftIsoDate(today, 14) + '"></div>' +
-              '<button type="button" class="btn btn-primary btn-block" id="fc-run-btn"' + ((!activeModel || !activeModel.has_artifact) ? ' disabled' : '') + '>Thực hiện dự báo</button>' +
-            '</div>' +
-          '</div>' +
-          '<div>' +
-            '<div id="fc-error-slot"></div>' +
-            '<div id="fc-result-slot">' +
-              '<div class="card">' +
-                App.renderEmptyState('Sẵn sàng chạy dự báo nhu cầu', 'Chọn phạm vi toàn chuỗi hoặc từng chi nhánh / nhóm hàng / sản phẩm ở khung bên trái rồi nhấn Thực hiện dự báo.') +
-              '</div>' +
-            '</div>' +
-          '</div>' +
+        '<div class="card">' +
+        '<div class="card-header"><h3 class="card-title">Cấu hình tham số dự báo</h3></div>' +
+        modelBannerHtml +
+        '<div style="display:grid;gap:12px;">' +
+        '<div class="form-group"><label class="form-label" for="fc-branch">Phạm vi chi nhánh</label><select class="form-control" id="fc-branch">' + branchOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="fc-cat">Nhóm hàng</label><select class="form-control" id="fc-cat">' + catOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="fc-prod">Sản phẩm</label><select class="form-control" id="fc-prod">' + prodOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="fc-gran">Độ chi tiết</label>' +
+        '<select class="form-control" id="fc-gran"><option value="DAILY">Theo ngày (DAILY)</option><option value="WEEKLY">Theo tuần (WEEKLY)</option><option value="MONTHLY">Theo tháng (MONTHLY)</option></select>' +
+        '</div>' +
+        '<div class="form-group"><label class="form-label" for="fc-from">Dự báo từ</label><input type="date" class="form-control" id="fc-from" value="' + shiftIsoDate(today, 1) + '"></div>' +
+        '<div class="form-group"><label class="form-label" for="fc-to">Dự báo đến</label><input type="date" class="form-control" id="fc-to" value="' + shiftIsoDate(today, 14) + '"></div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="fc-run-btn"' + ((!activeModel || !activeModel.has_artifact) ? ' disabled' : '') + '>Thực hiện dự báo</button>' +
+        '</div>' +
+        '</div>' +
+        '<div>' +
+        '<div id="fc-error-slot"></div>' +
+        '<div id="fc-result-slot">' +
+        '<div class="card">' +
+        App.renderEmptyState('Sẵn sàng chạy dự báo nhu cầu', 'Chọn phạm vi toàn chuỗi hoặc từng chi nhánh / nhóm hàng / sản phẩm ở khung bên trái rồi nhấn Thực hiện dự báo.') +
+        '</div>' +
+        '</div>' +
+        '</div>' +
         '</div>';
 
       var catEl = document.getElementById('fc-cat');
@@ -3281,27 +3281,27 @@
 
       resSlot.innerHTML =
         '<div class="kpi-strip">' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Tổng nhu cầu dự báo</div><div class="kpi-value">' + App.formatDecimal(res.total_predicted, 1) + '</div><div class="kpi-delta neutral">Đơn vị sản lượng</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Số điểm dự báo</div><div class="kpi-value">' + res.details.length + '</div><div class="kpi-delta neutral">' + App.escapeHtml(gran) + ' · ' + App.escapeHtml(branchLabel) + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Phiên bản mô hình</div><div class="kpi-value" style="font-size:15px;">' + App.escapeHtml(res.forecast.model_version) + '</div><div class="kpi-delta neutral">Mã dự báo #' + res.forecast.id + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Tổng nhu cầu dự báo</div><div class="kpi-value">' + App.formatDecimal(res.total_predicted, 1) + '</div><div class="kpi-delta neutral">Đơn vị sản lượng</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Số điểm dự báo</div><div class="kpi-value">' + res.details.length + '</div><div class="kpi-delta neutral">' + App.escapeHtml(gran) + ' · ' + App.escapeHtml(branchLabel) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Phiên bản mô hình</div><div class="kpi-value" style="font-size:15px;">' + App.escapeHtml(res.forecast.model_version) + '</div><div class="kpi-delta neutral">Mã dự báo #' + res.forecast.id + '</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Biểu đồ lịch sử tiêu thụ và dự báo</h3><span class="card-subtitle">' + histSubtitlePrefix + ' vs Kỳ dự báo (' + App.formatDate(res.forecast.forecast_from) + ' – ' + App.formatDate(res.forecast.forecast_to) + ')</span></div>' +
-          '<div class="chart-box"><canvas id="fc-chart"></canvas></div>' +
+        '<div class="card-header"><h3 class="card-title">Biểu đồ lịch sử tiêu thụ và dự báo</h3><span class="card-subtitle">' + histSubtitlePrefix + ' vs Kỳ dự báo (' + App.formatDate(res.forecast.forecast_from) + ' – ' + App.formatDate(res.forecast.forecast_to) + ')</span></div>' +
+        '<div class="chart-box"><canvas id="fc-chart"></canvas></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng chi tiết dự báo</h3><span class="card-subtitle">Đã lưu vào lịch sử dự báo</span></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày / Kỳ bắt đầu</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
-          paged.rows.map(function (d) {
-            return '<tr>' +
-              '<td class="num fw-600">' + formatPeriodCell(d.period_date) + '</td>' +
-              '<td class="num">' + App.escapeHtml(d.product_code || '') + '</td>' +
-              '<td>' + App.escapeHtml(d.product_name || '') + '</td>' +
-              '<td class="text-right num fw-600">' + App.formatDecimal(d.predicted_qty, 1) + '</td>' +
+        '<div class="card-header"><h3 class="card-title">Bảng chi tiết dự báo</h3><span class="card-subtitle">Đã lưu vào lịch sử dự báo</span></div>' +
+        '<div class="table-responsive"><table class="data-table"><thead><tr><th>Ngày / Kỳ bắt đầu</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
+        paged.rows.map(function (d) {
+          return '<tr>' +
+            '<td class="num fw-600">' + formatPeriodCell(d.period_date) + '</td>' +
+            '<td class="num">' + App.escapeHtml(d.product_code || '') + '</td>' +
+            '<td>' + App.escapeHtml(d.product_name || '') + '</td>' +
+            '<td class="text-right num fw-600">' + App.formatDecimal(d.predicted_qty, 1) + '</td>' +
             '</tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          App.renderPagination(paged, 'fc-details') +
+        }).join('') +
+        '</tbody></table></div>' +
+        App.renderPagination(paged, 'fc-details') +
         '</div>';
 
       App.bindPagination('fc-details', function (next) {
@@ -3417,8 +3417,8 @@
     async function DeXuatNhapHang() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Tạo đề xuất nhập hàng thông minh (AI)</h2><p>Tính toán lượng nhập tối ưu dựa trên nhu cầu dự báo AI, đệm an toàn 40% tồn tối thiểu và tồn kho khả dụng (loại trừ hàng cận hạn &le; 7 ngày).</p></div>' +
-          '<button type="button" class="btn btn-secondary" id="cr-cancel-btn">Huỷ</button>' +
+        '<div><h2>Tạo đề xuất nhập hàng thông minh (AI)</h2><p>Tính toán lượng nhập tối ưu dựa trên nhu cầu dự báo AI, đệm an toàn 40% tồn tối thiểu và tồn kho khả dụng (loại trừ hàng cận hạn &le; 7 ngày).</p></div>' +
+        '<button type="button" class="btn btn-secondary" id="cr-cancel-btn">Huỷ</button>' +
         '</div>' +
         '<div id="cr-main-slot"><div class="skeleton-block">Đang tải danh sách chi nhánh và mô hình AI...</div></div>';
 
@@ -3446,10 +3446,10 @@
           ? App.renderAlertBanner('error', 'Chưa có mô hình AI hợp lệ đang kích hoạt. Vui lòng vào Huấn luyện mô hình AI trước.')
           : '') +
         '<div class="filter-bar">' +
-          '<div class="form-group"><label class="form-label" for="cr-branch">Chi nhánh</label><select class="form-control" id="cr-branch">' + branchOpts + '</select></div>' +
-          '<div class="form-group"><label class="form-label" for="cr-from">Kỳ áp dụng từ</label><input type="date" class="form-control" id="cr-from" value="' + shiftIsoDate(today, 1) + '"></div>' +
-          '<div class="form-group"><label class="form-label" for="cr-to">Đến ngày</label><input type="date" class="form-control" id="cr-to" value="' + shiftIsoDate(today, 14) + '"></div>' +
-          '<button type="button" class="btn btn-primary" id="cr-gen-btn"' + (!hasModel ? ' disabled' : '') + '>Tạo đề xuất AI</button>' +
+        '<div class="form-group"><label class="form-label" for="cr-branch">Chi nhánh</label><select class="form-control" id="cr-branch">' + branchOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="cr-from">Kỳ áp dụng từ</label><input type="date" class="form-control" id="cr-from" value="' + shiftIsoDate(today, 1) + '"></div>' +
+        '<div class="form-group"><label class="form-label" for="cr-to">Đến ngày</label><input type="date" class="form-control" id="cr-to" value="' + shiftIsoDate(today, 14) + '"></div>' +
+        '<button type="button" class="btn btn-primary" id="cr-gen-btn"' + (!hasModel ? ' disabled' : '') + '>Tạo đề xuất AI</button>' +
         '</div>' +
         '<div id="cr-error-slot"></div>' +
         '<div id="cr-body"><div class="card">' + App.renderEmptyState('Sẵn sàng lập đề xuất nhập hàng', 'Chọn chi nhánh và kỳ áp dụng rồi nhấn Tạo đề xuất AI để hệ thống tính toán và gọi Gemini giải thích.') + '</div></div>';
@@ -3536,38 +3536,38 @@
 
       body.innerHTML =
         '<div class="kpi-strip">' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Chi nhánh áp dụng</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(prop.branch_name || '') + '</div><div class="kpi-delta neutral">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Bấm dòng để xem lô tồn kho</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImport) + '</div><div class="kpi-delta neutral">Loại trừ cận hạn: ' + App.formatDecimal(totalExcluded, 1) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Chi nhánh áp dụng</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(prop.branch_name || '') + '</div><div class="kpi-delta neutral">' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Sản phẩm cần nhập bổ sung</div><div class="kpi-value">' + needCount + ' / ' + items.length + '</div><div class="kpi-delta neutral">Bấm dòng để xem lô tồn kho</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Tổng SL đề xuất nhập</div><div class="kpi-value">' + App.formatNumber(totalImport) + '</div><div class="kpi-delta neutral">Loại trừ cận hạn: ' + App.formatDecimal(totalExcluded, 1) + '</div></div>' +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header">' +
-            '<div><h3 class="card-title">Bảng tính đề xuất nhập hàng #' + prop.id + ' (' + App.escapeHtml(prop.branch_name || '') + ')</h3><div class="card-subtitle">Kỳ áp dụng: ' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + ' · Mô hình: ' + App.escapeHtml(prop.model_version || '—') + '</div></div>' +
-            (state.sent
-              ? '<span class="status-tag status-success">Đã gửi xuống chi nhánh</span>'
-              : '<button type="button" class="btn btn-primary" id="cr-send-btn">Duyệt &amp; Gửi đề xuất cho chi nhánh</button>') +
-          '</div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-            '<th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Nhu cầu dự báo</th><th class="text-right">Tồn khả dụng</th><th class="text-right">Loại trừ (&le;7d)</th><th class="text-right">SL đề xuất nhập</th><th>Ghi chú</th>' +
-          '</tr></thead><tbody>' +
-          paged.rows.map(function (it, idx) {
-            var need = Number(it.proposed_qty || 0) > 0;
-            return '<tr class="row-clickable cr-item-row" data-idx="' + idx + '">' +
-              '<td class="num">' + App.escapeHtml(it.product_code || '') + '</td>' +
-              '<td class="fw-600">' + App.escapeHtml(it.product_name || '') + '</td>' +
-              '<td class="text-right num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</td>' +
-              '<td class="text-right num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</td>' +
-              '<td class="text-right num text-warning">' + App.formatDecimal(it.near_exp_excluded || 0, 1) + '</td>' +
-              '<td class="text-right num fw-700 ' + (need ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty || 0) + '</td>' +
-              '<td>' + (need ? '<span class="status-tag status-info">Cần nhập bổ sung</span>' : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') + '</td>' +
+        '<div class="card-header">' +
+        '<div><h3 class="card-title">Bảng tính đề xuất nhập hàng #' + prop.id + ' (' + App.escapeHtml(prop.branch_name || '') + ')</h3><div class="card-subtitle">Kỳ áp dụng: ' + App.formatDate(prop.period_from) + ' – ' + App.formatDate(prop.period_to) + ' · Mô hình: ' + App.escapeHtml(prop.model_version || '—') + '</div></div>' +
+        (state.sent
+          ? '<span class="status-tag status-success">Đã gửi xuống chi nhánh</span>'
+          : '<button type="button" class="btn btn-primary" id="cr-send-btn">Duyệt &amp; Gửi đề xuất cho chi nhánh</button>') +
+        '</div>' +
+        '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+        '<th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Nhu cầu dự báo</th><th class="text-right">Tồn khả dụng</th><th class="text-right">Loại trừ (&le;7d)</th><th class="text-right">SL đề xuất nhập</th><th>Ghi chú</th>' +
+        '</tr></thead><tbody>' +
+        paged.rows.map(function (it, idx) {
+          var need = Number(it.proposed_qty || 0) > 0;
+          return '<tr class="row-clickable cr-item-row" data-idx="' + idx + '">' +
+            '<td class="num">' + App.escapeHtml(it.product_code || '') + '</td>' +
+            '<td class="fw-600">' + App.escapeHtml(it.product_name || '') + '</td>' +
+            '<td class="text-right num">' + App.formatDecimal(it.forecast_qty || 0, 1) + '</td>' +
+            '<td class="text-right num">' + App.formatDecimal(it.stock_qty || 0, 1) + '</td>' +
+            '<td class="text-right num text-warning">' + App.formatDecimal(it.near_exp_excluded || 0, 1) + '</td>' +
+            '<td class="text-right num fw-700 ' + (need ? 'text-accent' : '') + '">' + App.formatNumber(it.proposed_qty || 0) + '</td>' +
+            '<td>' + (need ? '<span class="status-tag status-info">Cần nhập bổ sung</span>' : '<span class="status-tag status-neutral">Chưa cần nhập thêm</span>') + '</td>' +
             '</tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          App.renderPagination(paged, 'cr-items') +
+        }).join('') +
+        '</tbody></table></div>' +
+        App.renderPagination(paged, 'cr-items') +
         '</div>' +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Biểu đồ Dự báo nhu cầu vs Tồn khả dụng vs Đề xuất nhập</h3></div>' +
-          '<div class="chart-box"><canvas id="cr-chart"></canvas></div>' +
+        '<div class="card-header"><h3 class="card-title">Biểu đồ Dự báo nhu cầu vs Tồn khả dụng vs Đề xuất nhập</h3></div>' +
+        '<div class="chart-box"><canvas id="cr-chart"></canvas></div>' +
         '</div>' +
         (prop.gemini_warning ? App.renderAlertBanner('warning', prop.gemini_warning) : '') +
         renderReplenishmentGeminiCard(prop.branch_name || '', items, prop.explanation, Boolean(prop.gemini_used));
@@ -3643,11 +3643,11 @@
     async function SoSanhDuBaoVoiThucTe() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>So sánh dự báo với thực tế</h2><p>Đánh giá độ chính xác của mô hình AI bằng các chỉ số MAE, RMSE, R², MAPE và biểu đồ sai lệch theo từng kỳ.</p></div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn btn-secondary" id="fcc-cancel-btn">Huỷ</button>' +
-            '<a href="forecast-history.html" class="btn btn-secondary">Về lịch sử dự báo</a>' +
-          '</div>' +
+        '<div><h2>So sánh dự báo với thực tế</h2><p>Đánh giá độ chính xác của mô hình AI bằng các chỉ số MAE, RMSE, R², MAPE và biểu đồ sai lệch theo từng kỳ.</p></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-secondary" id="fcc-cancel-btn">Huỷ</button>' +
+        '<a href="forecast-history.html" class="btn btn-secondary">Về lịch sử dự báo</a>' +
+        '</div>' +
         '</div>' +
         '<div id="fcc-main-slot"><div class="skeleton-block">Đang tải danh sách bản dự báo...</div></div>';
 
@@ -3678,17 +3678,17 @@
 
       document.getElementById('fcc-main-slot').innerHTML =
         '<div class="card mb-20">' +
-          '<div style="display:grid;gap:12px;">' +
-            '<div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">' +
-              '<div class="form-group" style="min-width:200px;flex:1 1 200px;margin:0;"><label class="form-label" for="fcc-filter-branch">Thu hẹp theo phạm vi</label><select class="form-control" id="fcc-filter-branch">' + branchOpts + '</select></div>' +
-              '<div class="form-group" style="min-width:200px;flex:1 1 200px;margin:0;"><label class="form-label" for="fcc-filter-model">Thu hẹp theo mô hình AI</label><select class="form-control" id="fcc-filter-model">' + modelOpts + '</select></div>' +
-              '<div style="font-size:13px;color:var(--text-muted);padding-bottom:9px;margin-left:auto;" id="fcc-count-badge"></div>' +
-            '</div>' +
-            '<div class="form-group" style="margin:0;">' +
-              '<label class="form-label" for="fcc-select">Bản dự báo cần đối chiếu với thực tế</label>' +
-              '<select class="form-control" id="fcc-select"></select>' +
-            '</div>' +
-          '</div>' +
+        '<div style="display:grid;gap:12px;">' +
+        '<div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;">' +
+        '<div class="form-group" style="min-width:200px;flex:1 1 200px;margin:0;"><label class="form-label" for="fcc-filter-branch">Thu hẹp theo phạm vi</label><select class="form-control" id="fcc-filter-branch">' + branchOpts + '</select></div>' +
+        '<div class="form-group" style="min-width:200px;flex:1 1 200px;margin:0;"><label class="form-label" for="fcc-filter-model">Thu hẹp theo mô hình AI</label><select class="form-control" id="fcc-filter-model">' + modelOpts + '</select></div>' +
+        '<div style="font-size:13px;color:var(--text-muted);padding-bottom:9px;margin-left:auto;" id="fcc-count-badge"></div>' +
+        '</div>' +
+        '<div class="form-group" style="margin:0;">' +
+        '<label class="form-label" for="fcc-select">Bản dự báo cần đối chiếu với thực tế</label>' +
+        '<select class="form-control" id="fcc-select"></select>' +
+        '</div>' +
+        '</div>' +
         '</div>' +
         '<div id="fcc-error-slot"></div>' +
         '<div id="fcc-body"></div>';
@@ -3802,7 +3802,7 @@
               '<td>' + App.escapeHtml(r.product_name || '') + '</td>' +
               '<td class="text-right num fw-600">' + App.formatDecimal(r.predicted_qty, 1) + '</td>' +
               '<td class="text-right text-muted">Chưa phát sinh</td>' +
-            '</tr>';
+              '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(paged, 'fcc-fut') +
@@ -3852,42 +3852,42 @@
 
       var insightHtml =
         '<div class="card mb-20" style="padding:14px 18px;">' +
-          '<div style="font-weight:600;margin-bottom:8px;">Tóm tắt đánh giá thực tế (' + App.escapeHtml(fc.branch_name || 'Toàn chuỗi') + ' · Mô hình ' + App.escapeHtml(fc.model_version || '—') + ')</div>' +
-          '<ul style="margin:0;padding-left:18px;display:grid;gap:6px;font-size:13.5px;color:var(--text-secondary);">' +
-            '<li><strong>Độ tin cậy:</strong> ' + App.escapeHtml(accuracyLevel) + '. Trung bình mỗi dòng sản phẩm lệch khoảng <strong>' + App.formatDecimal(maeVal, 2) + ' đơn vị</strong>' + (mapeVal !== null ? ' (tương đương <strong>' + App.formatDecimal(mapeVal, 1) + '%</strong>).' : '.') + '</li>' +
-            '<li><strong>So sánh tổng sản lượng:</strong> Thực tế bán <strong>' + App.formatDecimal(totalActualEval, 1) + '</strong> đơn vị so với dự báo <strong>' + App.formatDecimal(totalPredEval, 1) + '</strong> đơn vị. ' + App.escapeHtml(biasDesc) + '</li>' +
-            (worstRow ? '<li><strong>Điểm cần lưu ý nhất:</strong> <strong>' + App.escapeHtml(worstRow.product_code + ' - ' + worstRow.product_name) + '</strong> ngày ' + formatPeriodLabel(worstRow.period_date, gran, false) + ' (dự báo ' + App.formatDecimal(worstRow.predicted_qty, 1) + ', thực tế ' + App.formatDecimal(worstRow.actual_qty, 1) + ', lệch ' + App.formatDecimal(worstRow.error_pct, 1) + '%).</li>' : '') +
-          '</ul>' +
+        '<div style="font-weight:600;margin-bottom:8px;">Tóm tắt đánh giá thực tế (' + App.escapeHtml(fc.branch_name || 'Toàn chuỗi') + ' · Mô hình ' + App.escapeHtml(fc.model_version || '—') + ')</div>' +
+        '<ul style="margin:0;padding-left:18px;display:grid;gap:6px;font-size:13.5px;color:var(--text-secondary);">' +
+        '<li><strong>Độ tin cậy:</strong> ' + App.escapeHtml(accuracyLevel) + '. Trung bình mỗi dòng sản phẩm lệch khoảng <strong>' + App.formatDecimal(maeVal, 2) + ' đơn vị</strong>' + (mapeVal !== null ? ' (tương đương <strong>' + App.formatDecimal(mapeVal, 1) + '%</strong>).' : '.') + '</li>' +
+        '<li><strong>So sánh tổng sản lượng:</strong> Thực tế bán <strong>' + App.formatDecimal(totalActualEval, 1) + '</strong> đơn vị so với dự báo <strong>' + App.formatDecimal(totalPredEval, 1) + '</strong> đơn vị. ' + App.escapeHtml(biasDesc) + '</li>' +
+        (worstRow ? '<li><strong>Điểm cần lưu ý nhất:</strong> <strong>' + App.escapeHtml(worstRow.product_code + ' - ' + worstRow.product_name) + '</strong> ngày ' + formatPeriodLabel(worstRow.period_date, gran, false) + ' (dự báo ' + App.formatDecimal(worstRow.predicted_qty, 1) + ', thực tế ' + App.formatDecimal(worstRow.actual_qty, 1) + ', lệch ' + App.formatDecimal(worstRow.error_pct, 1) + '%).</li>' : '') +
+        '</ul>' +
         '</div>';
 
       body.innerHTML =
         '<div class="kpi-strip">' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Sai số trung bình (MAE)</div><div class="kpi-value">' + App.formatDecimal(maeVal, 2) + '</div><div class="kpi-delta neutral">Lệch TB ~' + App.formatDecimal(maeVal, 1) + ' đv / sản phẩm</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Độ lệch lớn (RMSE)</div><div class="kpi-value">' + App.formatDecimal(rmseVal, 2) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(mapeDesc) + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Độ khớp mô hình (R²)</div><div class="kpi-value ' + (r2Val >= 0.7 ? 'text-success' : '') + '">' + App.formatDecimal(r2Val, 3) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(r2Desc) + '</div></div>' +
-          '<div class="kpi-strip-item"><div class="kpi-label">Thực tế vs Dự báo (' + (ev.n_samples || 0) + ' mẫu)</div><div class="kpi-value">' + App.formatDecimal(totalActualEval, 0) + ' / ' + App.formatDecimal(totalPredEval, 0) + '</div><div class="kpi-delta ' + (Math.abs(totalDiffPct) <= 10 ? 'up' : 'neutral') + '">Chênh lệch ' + (totalDiff >= 0 ? '+' : '') + App.formatDecimal(totalDiffPct, 1) + '%</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Sai số trung bình (MAE)</div><div class="kpi-value">' + App.formatDecimal(maeVal, 2) + '</div><div class="kpi-delta neutral">Lệch TB ~' + App.formatDecimal(maeVal, 1) + ' đv / sản phẩm</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Độ lệch lớn (RMSE)</div><div class="kpi-value">' + App.formatDecimal(rmseVal, 2) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(mapeDesc) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Độ khớp mô hình (R²)</div><div class="kpi-value ' + (r2Val >= 0.7 ? 'text-success' : '') + '">' + App.formatDecimal(r2Val, 3) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(r2Desc) + '</div></div>' +
+        '<div class="kpi-strip-item"><div class="kpi-label">Thực tế vs Dự báo (' + (ev.n_samples || 0) + ' mẫu)</div><div class="kpi-value">' + App.formatDecimal(totalActualEval, 0) + ' / ' + App.formatDecimal(totalPredEval, 0) + '</div><div class="kpi-delta ' + (Math.abs(totalDiffPct) <= 10 ? 'up' : 'neutral') + '">Chênh lệch ' + (totalDiff >= 0 ? '+' : '') + App.formatDecimal(totalDiffPct, 1) + '%</div></div>' +
         '</div>' +
         insightHtml +
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Biểu đồ đối chiếu Dự báo vs Thực tế</h3><span class="card-subtitle">Tổng sản lượng theo kỳ (' + App.formatDate(fc.forecast_from) + ' – ' + App.formatDate(fc.forecast_to) + ')</span></div>' +
-          '<div class="chart-box"><canvas id="fcc-chart"></canvas></div>' +
+        '<div class="card-header"><h3 class="card-title">Biểu đồ đối chiếu Dự báo vs Thực tế</h3><span class="card-subtitle">Tổng sản lượng theo kỳ (' + App.formatDate(fc.forecast_from) + ' – ' + App.formatDate(fc.forecast_to) + ')</span></div>' +
+        '<div class="chart-box"><canvas id="fcc-chart"></canvas></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bảng đối chiếu chi tiết (' + rows.length + ' dòng)</h3><span class="card-subtitle">So sánh từng sản phẩm theo kỳ</span></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ / Ngày</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Dự báo</th><th class="text-right">Thực tế</th><th class="text-right">Chênh lệch (Thực tế - Dự báo)</th><th class="text-right">Sai số (%)</th></tr></thead><tbody>' +
-          paged.rows.map(function (r) {
-            return '<tr>' +
-              '<td class="num fw-600">' + formatPeriodLabel(r.period_date, gran, false) + '</td>' +
-              '<td class="num">' + App.escapeHtml(r.product_code || '') + '</td>' +
-              '<td>' + App.escapeHtml(r.product_name || '') + '</td>' +
-              '<td class="text-right num">' + App.formatDecimal(r.predicted_qty, 1) + '</td>' +
-              '<td class="text-right num fw-600">' + (r.has_actual ? App.formatDecimal(r.actual_qty, 1) : '—') + '</td>' +
-              '<td class="text-right num ' + (r.diff !== null ? (r.diff >= 0 ? 'text-success' : 'text-danger') : '') + '">' + (r.diff === null ? '—' : (r.diff >= 0 ? '+' : '') + App.formatDecimal(r.diff, 1)) + '</td>' +
-              '<td class="text-right num">' + (r.error_pct === null ? '—' : App.formatDecimal(r.error_pct, 1) + '%') + '</td>' +
+        '<div class="card-header"><h3 class="card-title">Bảng đối chiếu chi tiết (' + rows.length + ' dòng)</h3><span class="card-subtitle">So sánh từng sản phẩm theo kỳ</span></div>' +
+        '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ / Ngày</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Dự báo</th><th class="text-right">Thực tế</th><th class="text-right">Chênh lệch (Thực tế - Dự báo)</th><th class="text-right">Sai số (%)</th></tr></thead><tbody>' +
+        paged.rows.map(function (r) {
+          return '<tr>' +
+            '<td class="num fw-600">' + formatPeriodLabel(r.period_date, gran, false) + '</td>' +
+            '<td class="num">' + App.escapeHtml(r.product_code || '') + '</td>' +
+            '<td>' + App.escapeHtml(r.product_name || '') + '</td>' +
+            '<td class="text-right num">' + App.formatDecimal(r.predicted_qty, 1) + '</td>' +
+            '<td class="text-right num fw-600">' + (r.has_actual ? App.formatDecimal(r.actual_qty, 1) : '—') + '</td>' +
+            '<td class="text-right num ' + (r.diff !== null ? (r.diff >= 0 ? 'text-success' : 'text-danger') : '') + '">' + (r.diff === null ? '—' : (r.diff >= 0 ? '+' : '') + App.formatDecimal(r.diff, 1)) + '</td>' +
+            '<td class="text-right num">' + (r.error_pct === null ? '—' : App.formatDecimal(r.error_pct, 1) + '%') + '</td>' +
             '</tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          App.renderPagination(paged, 'fcc-rows') +
+        }).join('') +
+        '</tbody></table></div>' +
+        App.renderPagination(paged, 'fcc-rows') +
         '</div>';
 
       App.bindPagination('fcc-rows', function (next) { state.page = next; renderCompareOutput(); });
@@ -3944,11 +3944,11 @@
     async function LichSuDuBao() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Lịch sử dự báo nhu cầu</h2><p>Danh sách các lần chạy dự báo AI đã lưu và liên kết đối chiếu với số liệu bán hàng thực tế.</p></div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn btn-secondary" id="fh-cancel-btn">Huỷ</button>' +
-            '<a href="forecast.html" class="btn btn-primary">Tạo dự báo mới</a>' +
-          '</div>' +
+        '<div><h2>Lịch sử dự báo nhu cầu</h2><p>Danh sách các lần chạy dự báo AI đã lưu và liên kết đối chiếu với số liệu bán hàng thực tế.</p></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-secondary" id="fh-cancel-btn">Huỷ</button>' +
+        '<a href="forecast.html" class="btn btn-primary">Tạo dự báo mới</a>' +
+        '</div>' +
         '</div>' +
         '<div id="fh-main-slot"><div class="skeleton-block">Đang tải danh sách lịch sử dự báo...</div></div>';
 
@@ -3983,13 +3983,13 @@
 
       document.getElementById('fh-main-slot').innerHTML =
         '<div class="filter-bar">' +
-          '<div class="form-group"><label class="form-label" for="fh-branch">Chi nhánh</label><select class="form-control" id="fh-branch">' + branchOpts + '</select></div>' +
-          '<div class="form-group"><label class="form-label" for="fh-prod">Sản phẩm</label><select class="form-control" id="fh-prod">' + prodOpts + '</select></div>' +
-          '<div class="form-group"><label class="form-label" for="fh-model">Phiên bản mô hình</label><select class="form-control" id="fh-model">' + modelOpts + '</select></div>' +
-          '<div class="form-group"><label class="form-label" for="fh-from">Từ ngày tạo</label><input type="date" class="form-control" id="fh-from" value=""></div>' +
-          '<div class="form-group"><label class="form-label" for="fh-to">Đến ngày tạo</label><input type="date" class="form-control" id="fh-to" value=""></div>' +
-          '<button type="button" class="btn btn-primary" id="fh-apply">Lọc</button>' +
-          '<button type="button" class="btn btn-secondary" id="fh-reset">Đặt lại</button>' +
+        '<div class="form-group"><label class="form-label" for="fh-branch">Chi nhánh</label><select class="form-control" id="fh-branch">' + branchOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="fh-prod">Sản phẩm</label><select class="form-control" id="fh-prod">' + prodOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="fh-model">Phiên bản mô hình</label><select class="form-control" id="fh-model">' + modelOpts + '</select></div>' +
+        '<div class="form-group"><label class="form-label" for="fh-from">Từ ngày tạo</label><input type="date" class="form-control" id="fh-from" value=""></div>' +
+        '<div class="form-group"><label class="form-label" for="fh-to">Đến ngày tạo</label><input type="date" class="form-control" id="fh-to" value=""></div>' +
+        '<button type="button" class="btn btn-primary" id="fh-apply">Lọc</button>' +
+        '<button type="button" class="btn btn-secondary" id="fh-reset">Đặt lại</button>' +
         '</div>' +
         '<div id="fh-error"></div>' +
         '<div class="card" id="fh-table"><div class="skeleton-block">Đang tải danh sách bản dự báo...</div></div>';
@@ -4077,7 +4077,7 @@
         slot.innerHTML =
           '<div class="card-header"><h3 class="card-title">Danh sách các lần dự báo (' + meta.total + ')</h3><span class="card-subtitle">Bấm dòng để xem chi tiết</span></div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-            '<th>ID</th><th>Thời điểm tạo</th><th>Phạm vi</th><th>Sản phẩm / Nhóm</th><th>Khoảng dự báo</th><th>Độ chi tiết</th><th>Phiên bản mô hình</th><th class="text-right">Tổng dự báo</th><th class="text-right">Thao tác</th>' +
+          '<th>ID</th><th>Thời điểm tạo</th><th>Phạm vi</th><th>Sản phẩm / Nhóm</th><th>Khoảng dự báo</th><th>Độ chi tiết</th><th>Phiên bản mô hình</th><th class="text-right">Tổng dự báo</th><th class="text-right">Thao tác</th>' +
           '</tr></thead><tbody>' +
           rows.map(function (f) {
             return '<tr class="row-clickable fh-row" data-id="' + f.id + '">' +
@@ -4090,7 +4090,7 @@
               '<td class="num">' + App.escapeHtml(f.model_version || '—') + '</td>' +
               '<td class="text-right num fw-600">' + App.formatDecimal(f.total_predicted || 0, 1) + '</td>' +
               '<td class="text-right"><a href="forecast-compare.html?forecast_id=' + f.id + '" class="btn btn-secondary btn-sm fh-cmp-link">So sánh thực tế</a></td>' +
-            '</tr>';
+              '</tr>';
           }).join('') +
           '</tbody></table></div>' +
           App.renderPagination(paged, 'fh-list');
@@ -4137,26 +4137,26 @@
           subtitle: (f.branch_name || 'Toàn chuỗi') + ' · ' + (f.target_label || ''),
           bodyHtml:
             '<div class="kv-grid">' +
-              '<div><div class="kv-item-label">Thời điểm tạo</div><div class="kv-item-value num">' + App.escapeHtml(f.created_at || '—') + '</div></div>' +
-              '<div><div class="kv-item-label">Người tạo</div><div class="kv-item-value">' + App.escapeHtml(f.created_by_name || '—') + '</div></div>' +
-              '<div><div class="kv-item-label">Phiên bản mô hình</div><div class="kv-item-value num">' + App.escapeHtml(f.model_version || '—') + '</div></div>' +
-              '<div><div class="kv-item-label">Khoảng dự báo</div><div class="kv-item-value num">' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + '</div></div>' +
-              '<div><div class="kv-item-label">Độ chi tiết</div><div class="kv-item-value">' + App.escapeHtml(f.granularity || '—') + '</div></div>' +
-              '<div><div class="kv-item-label">Tổng nhu cầu dự báo</div><div class="kv-item-value num">' + App.formatDecimal(f.total_predicted || 0, 1) + '</div></div>' +
+            '<div><div class="kv-item-label">Thời điểm tạo</div><div class="kv-item-value num">' + App.escapeHtml(f.created_at || '—') + '</div></div>' +
+            '<div><div class="kv-item-label">Người tạo</div><div class="kv-item-value">' + App.escapeHtml(f.created_by_name || '—') + '</div></div>' +
+            '<div><div class="kv-item-label">Phiên bản mô hình</div><div class="kv-item-value num">' + App.escapeHtml(f.model_version || '—') + '</div></div>' +
+            '<div><div class="kv-item-label">Khoảng dự báo</div><div class="kv-item-value num">' + App.formatDate(f.forecast_from) + ' – ' + App.formatDate(f.forecast_to) + '</div></div>' +
+            '<div><div class="kv-item-label">Độ chi tiết</div><div class="kv-item-value">' + App.escapeHtml(f.granularity || '—') + '</div></div>' +
+            '<div><div class="kv-item-label">Tổng nhu cầu dự báo</div><div class="kv-item-value num">' + App.formatDecimal(f.total_predicted || 0, 1) + '</div></div>' +
             '</div>' +
             '<h4 style="margin:0 0 10px 0;font-size:14px;">Chi tiết điểm dự báo (' + details.length + ' dòng)</h4>' +
             (details.length === 0
               ? App.renderEmptyState('Không có dòng chi tiết nào trong bản dự báo này')
               : '<div class="table-responsive" style="max-height:420px;overflow-y:auto;"><table class="data-table" style="min-width:440px;"><thead><tr><th>Kỳ / Ngày</th><th>Mã SP</th><th>Sản phẩm</th><th class="text-right">Sản lượng dự báo</th></tr></thead><tbody>' +
-                details.map(function (d) {
-                  return '<tr>' +
-                    '<td class="num">' + formatPeriodByGranularity(d.period_date, f.granularity) + '</td>' +
-                    '<td class="num">' + App.escapeHtml(d.product_code || '') + '</td>' +
-                    '<td>' + App.escapeHtml(d.product_name || '') + '</td>' +
-                    '<td class="text-right num fw-600">' + App.formatDecimal(d.predicted_qty || 0, 1) + '</td>' +
+              details.map(function (d) {
+                return '<tr>' +
+                  '<td class="num">' + formatPeriodByGranularity(d.period_date, f.granularity) + '</td>' +
+                  '<td class="num">' + App.escapeHtml(d.product_code || '') + '</td>' +
+                  '<td>' + App.escapeHtml(d.product_name || '') + '</td>' +
+                  '<td class="text-right num fw-600">' + App.formatDecimal(d.predicted_qty || 0, 1) + '</td>' +
                   '</tr>';
-                }).join('') +
-                '</tbody></table></div>'),
+              }).join('') +
+              '</tbody></table></div>'),
           footerHtml:
             '<button type="button" class="btn btn-secondary" id="fh-drawer-close">Đóng</button>' +
             '<a href="forecast-compare.html?forecast_id=' + f.id + '" class="btn btn-primary">Mở trang so sánh với thực tế</a>',
@@ -4192,11 +4192,11 @@
     async function RetrainModel() {
       ctx.container.innerHTML =
         '<div class="page-intro">' +
-          '<div><h2>Huấn luyện lại mô hình AI</h2><p>Đào tạo phiên bản mô hình dự báo mới trên dữ liệu bán hàng thực tế và kiểm định độ chính xác trước khi kích hoạt.</p></div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-            '<button type="button" class="btn btn-secondary" id="train-cancel-btn">Huỷ</button>' +
-            '<button type="button" class="btn btn-primary" id="train-start-btn" disabled>Bắt đầu huấn luyện</button>' +
-          '</div>' +
+        '<div><h2>Huấn luyện lại mô hình AI</h2><p>Đào tạo phiên bản mô hình dự báo mới trên dữ liệu bán hàng thực tế và kiểm định độ chính xác trước khi kích hoạt.</p></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-secondary" id="train-cancel-btn">Huỷ</button>' +
+        '<button type="button" class="btn btn-primary" id="train-start-btn" disabled>Bắt đầu huấn luyện</button>' +
+        '</div>' +
         '</div>' +
         '<div id="train-error-slot"></div>' +
         '<div id="train-content-slot"><div class="skeleton-block">Đang tải danh sách phiên bản mô hình từ hệ thống...</div></div>';
@@ -4231,57 +4231,57 @@
       document.getElementById('train-content-slot').innerHTML =
         (active
           ? '<div class="card mb-20">' +
-              '<div class="card-header"><h3 class="card-title">Mô hình đang kích hoạt hiện hành</h3><span class="status-tag status-success">Đang kích hoạt</span></div>' +
-              '<div class="kpi-strip" style="margin-bottom:0;">' +
-                '<div class="kpi-strip-item"><div class="kpi-label">Phiên bản</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(active.version) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(activeMetrics.algorithm || 'scikit-learn') + '</div></div>' +
-                '<div class="kpi-strip-item"><div class="kpi-label">Thời điểm huấn luyện</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(formatDateTimeDisplay(active.trained_at)) + '</div><div class="kpi-delta neutral">' + App.formatNumber(activeMetrics.samples || 0) + ' mẫu dữ liệu</div></div>' +
-                '<div class="kpi-strip-item"><div class="kpi-label">MAE / RMSE</div><div class="kpi-value" style="font-size:18px;">' + App.formatDecimal(activeMetrics.mae || 0, 2) + ' / ' + App.formatDecimal(activeMetrics.rmse || 0, 2) + '</div><div class="kpi-delta neutral">Thấp hơn là tốt</div></div>' +
-                '<div class="kpi-strip-item"><div class="kpi-label">R² / MAPE</div><div class="kpi-value" style="font-size:18px;">' + App.formatDecimal(activeMetrics.r2 || 0, 3) + ' / ' + App.formatDecimal(activeMetrics.mape || 0, 1) + '%</div><div class="kpi-delta neutral">R² gần 1.0 là tốt</div></div>' +
-              '</div>' +
-            '</div>'
+          '<div class="card-header"><h3 class="card-title">Mô hình đang kích hoạt hiện hành</h3><span class="status-tag status-success">Đang kích hoạt</span></div>' +
+          '<div class="kpi-strip" style="margin-bottom:0;">' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Phiên bản</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(active.version) + '</div><div class="kpi-delta neutral">' + App.escapeHtml(activeMetrics.algorithm || 'scikit-learn') + '</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">Thời điểm huấn luyện</div><div class="kpi-value" style="font-size:16px;">' + App.escapeHtml(formatDateTimeDisplay(active.trained_at)) + '</div><div class="kpi-delta neutral">' + App.formatNumber(activeMetrics.samples || 0) + ' mẫu dữ liệu</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">MAE / RMSE</div><div class="kpi-value" style="font-size:18px;">' + App.formatDecimal(activeMetrics.mae || 0, 2) + ' / ' + App.formatDecimal(activeMetrics.rmse || 0, 2) + '</div><div class="kpi-delta neutral">Thấp hơn là tốt</div></div>' +
+          '<div class="kpi-strip-item"><div class="kpi-label">R² / MAPE</div><div class="kpi-value" style="font-size:18px;">' + App.formatDecimal(activeMetrics.r2 || 0, 3) + ' / ' + App.formatDecimal(activeMetrics.mape || 0, 1) + '%</div><div class="kpi-delta neutral">R² gần 1.0 là tốt</div></div>' +
+          '</div>' +
+          '</div>'
           : '<div class="card mb-20">' + App.renderEmptyState('Chưa có Model AI', 'Nhấn "Bắt đầu huấn luyện" để tạo phiên bản mô hình đầu tiên từ dữ liệu bán hàng.') + '</div>') +
         '<div id="train-progress-slot"></div>' +
         '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Lịch sử các phiên bản mô hình (model_versions)</h3><span class="card-subtitle">Tick chọn 1 phiên bản làm mốc so sánh khi huấn luyện mới · Không xóa lịch sử cũ</span></div>' +
-          (modelsCache.length === 0
-            ? App.renderEmptyState('Chưa có Model AI')
-            : '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-                '<th style="width:46px;">Chọn</th><th>ID</th><th>Phiên bản</th><th>Thời điểm huấn luyện</th><th class="text-right">Số mẫu</th>' +
-                '<th class="text-right" title="Sai số tuyệt đối trung bình (đơn vị SP) — càng nhỏ càng chính xác">MAE</th>' +
-                '<th class="text-right" title="Sai số bình phương trung bình (nhạy với ngày lệch lớn) — càng nhỏ càng ổn định">RMSE</th>' +
-                '<th class="text-right" title="Độ phù hợp mô hình (tối đa 1,0) — càng gần 1,0 càng tốt">R²</th>' +
-                '<th class="text-right" title="Tỷ lệ phần trăm sai số trung bình so với thực tế — càng nhỏ càng tốt">MAPE</th>' +
-                '<th>Trạng thái</th><th class="text-right">Thao tác</th>' +
-              '</tr></thead><tbody>' +
-              modelsCache.map(function (m) {
-                var mt = m.metrics || {};
-                var isChecked = Number(selectedBaseModelId) === Number(m.id);
-                return '<tr>' +
-                  '<td><input type="radio" name="base-model-select" class="select-base-model-radio" value="' + m.id + '"' + (isChecked ? ' checked' : '') + ' aria-label="Chọn phiên bản ' + App.escapeHtml(m.version) + '"></td>' +
-                  '<td class="num">#' + m.id + '</td>' +
-                  '<td class="num fw-600">' + App.escapeHtml(m.version) + '</td>' +
-                  '<td class="num">' + App.escapeHtml(formatDateTimeDisplay(m.trained_at)) + '</td>' +
-                  '<td class="text-right num">' + App.formatNumber(mt.samples || 0) + '</td>' +
-                  '<td class="text-right num">' + App.formatDecimal(mt.mae || 0, 2) + '</td>' +
-                  '<td class="text-right num">' + App.formatDecimal(mt.rmse || 0, 2) + '</td>' +
-                  '<td class="text-right num fw-600">' + App.formatDecimal(mt.r2 || 0, 3) + '</td>' +
-                  '<td class="text-right num">' + App.formatDecimal(mt.mape || 0, 1) + '%</td>' +
-                  '<td>' + (m.is_active ? '<span class="status-tag status-success">Đang kích hoạt</span>' : '<span class="status-tag status-neutral">Lưu trữ</span>') + '</td>' +
-                  '<td class="text-right">' +
-                    (!m.is_active ? '<button type="button" class="btn btn-secondary btn-sm activate-model-btn" data-id="' + m.id + '">Kích hoạt</button>' : '<span class="text-muted">Hiện hành</span>') +
-                  '</td>' +
-                '</tr>';
-              }).join('') +
-              '</tbody></table></div>') +
+        '<div class="card-header"><h3 class="card-title">Lịch sử các phiên bản mô hình (model_versions)</h3><span class="card-subtitle">Tick chọn 1 phiên bản làm mốc so sánh khi huấn luyện mới · Không xóa lịch sử cũ</span></div>' +
+        (modelsCache.length === 0
+          ? App.renderEmptyState('Chưa có Model AI')
+          : '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+          '<th style="width:46px;">Chọn</th><th>ID</th><th>Phiên bản</th><th>Thời điểm huấn luyện</th><th class="text-right">Số mẫu</th>' +
+          '<th class="text-right" title="Sai số tuyệt đối trung bình (đơn vị SP) — càng nhỏ càng chính xác">MAE</th>' +
+          '<th class="text-right" title="Sai số bình phương trung bình (nhạy với ngày lệch lớn) — càng nhỏ càng ổn định">RMSE</th>' +
+          '<th class="text-right" title="Độ phù hợp mô hình (tối đa 1,0) — càng gần 1,0 càng tốt">R²</th>' +
+          '<th class="text-right" title="Tỷ lệ phần trăm sai số trung bình so với thực tế — càng nhỏ càng tốt">MAPE</th>' +
+          '<th>Trạng thái</th><th class="text-right">Thao tác</th>' +
+          '</tr></thead><tbody>' +
+          modelsCache.map(function (m) {
+            var mt = m.metrics || {};
+            var isChecked = Number(selectedBaseModelId) === Number(m.id);
+            return '<tr>' +
+              '<td><input type="radio" name="base-model-select" class="select-base-model-radio" value="' + m.id + '"' + (isChecked ? ' checked' : '') + ' aria-label="Chọn phiên bản ' + App.escapeHtml(m.version) + '"></td>' +
+              '<td class="num">#' + m.id + '</td>' +
+              '<td class="num fw-600">' + App.escapeHtml(m.version) + '</td>' +
+              '<td class="num">' + App.escapeHtml(formatDateTimeDisplay(m.trained_at)) + '</td>' +
+              '<td class="text-right num">' + App.formatNumber(mt.samples || 0) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(mt.mae || 0, 2) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(mt.rmse || 0, 2) + '</td>' +
+              '<td class="text-right num fw-600">' + App.formatDecimal(mt.r2 || 0, 3) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(mt.mape || 0, 1) + '%</td>' +
+              '<td>' + (m.is_active ? '<span class="status-tag status-success">Đang kích hoạt</span>' : '<span class="status-tag status-neutral">Lưu trữ</span>') + '</td>' +
+              '<td class="text-right">' +
+              (!m.is_active ? '<button type="button" class="btn btn-secondary btn-sm activate-model-btn" data-id="' + m.id + '">Kích hoạt</button>' : '<span class="text-muted">Hiện hành</span>') +
+              '</td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table></div>') +
         '</div>' +
         '<div class="card mt-16">' +
-          '<div class="card-header"><h3 class="card-title">Giải thích các chỉ số đánh giá mô hình</h3><span class="card-subtitle">Kèm ví dụ thực tế để dễ đọc kết quả</span></div>' +
-          '<div class="kv-grid" style="margin-bottom:0;">' +
-            '<div><div class="kv-item-label">MAE (Sai số trung bình)</div><div class="text-muted" style="font-size:13px;">Trung bình dự báo lệch bao nhiêu sản phẩm so với bán thật. <strong>Càng nhỏ càng tốt.</strong><br><em>VD: MAE = 3,5 nghĩa là mỗi ngày đoán lệch trung bình khoảng 3–4 sản phẩm.</em></div></div>' +
-            '<div><div class="kv-item-label">RMSE (Sai số phạt lệch lớn)</div><div class="text-muted" style="font-size:13px;">Giống MAE nhưng phạt nặng các ngày dự báo lệch lớn bất thường. <strong>Càng nhỏ càng ổn định.</strong><br><em>VD: Nếu có ngày lệch tới 15 SP trong khi ngày khác lệch 1 SP, RMSE sẽ tăng cao để cảnh báo.</em></div></div>' +
-            '<div><div class="kv-item-label">R² (Độ phù hợp mô hình)</div><div class="text-muted" style="font-size:13px;">Mức độ mô hình giải thích được xu hướng bán hàng (tối đa 1,0). <strong>Càng gần 1,0 càng tốt.</strong><br><em>VD: R² = 0,85 nghĩa là mô hình nắm bắt được khoảng 85% quy luật bán hàng thực tế.</em></div></div>' +
-            '<div><div class="kv-item-label">MAPE (Tỷ lệ sai số %)</div><div class="text-muted" style="font-size:13px;">Phần trăm sai lệch trung bình so với thực tế. <strong>Càng nhỏ càng tốt</strong> (dưới 20% là tốt).<br><em>VD: MAPE = 12% nghĩa là bán thật 100 SP thì máy đoán trong khoảng 88–112 SP.</em></div></div>' +
-          '</div>' +
+        '<div class="card-header"><h3 class="card-title">Giải thích các chỉ số đánh giá mô hình</h3><span class="card-subtitle">Kèm ví dụ thực tế để dễ đọc kết quả</span></div>' +
+        '<div class="kv-grid" style="margin-bottom:0;">' +
+        '<div><div class="kv-item-label">MAE (Sai số trung bình)</div><div class="text-muted" style="font-size:13px;">Trung bình dự báo lệch bao nhiêu sản phẩm so với bán thật. <strong>Càng nhỏ càng tốt.</strong><br><em>VD: MAE = 3,5 nghĩa là mỗi ngày đoán lệch trung bình khoảng 3–4 sản phẩm.</em></div></div>' +
+        '<div><div class="kv-item-label">RMSE (Sai số phạt lệch lớn)</div><div class="text-muted" style="font-size:13px;">Giống MAE nhưng phạt nặng các ngày dự báo lệch lớn bất thường. <strong>Càng nhỏ càng ổn định.</strong><br><em>VD: Nếu có ngày lệch tới 15 SP trong khi ngày khác lệch 1 SP, RMSE sẽ tăng cao để cảnh báo.</em></div></div>' +
+        '<div><div class="kv-item-label">R² (Độ phù hợp mô hình)</div><div class="text-muted" style="font-size:13px;">Mức độ mô hình giải thích được xu hướng bán hàng (tối đa 1,0). <strong>Càng gần 1,0 càng tốt.</strong><br><em>VD: R² = 0,85 nghĩa là mô hình nắm bắt được khoảng 85% quy luật bán hàng thực tế.</em></div></div>' +
+        '<div><div class="kv-item-label">MAPE (Tỷ lệ sai số %)</div><div class="text-muted" style="font-size:13px;">Phần trăm sai lệch trung bình so với thực tế. <strong>Càng nhỏ càng tốt</strong> (dưới 20% là tốt).<br><em>VD: MAPE = 12% nghĩa là bán thật 100 SP thì máy đoán trong khoảng 88–112 SP.</em></div></div>' +
+        '</div>' +
         '</div>';
 
       document.querySelectorAll('.select-base-model-radio').forEach(function (radio) {
@@ -4339,13 +4339,13 @@
 
       slot.innerHTML =
         '<div class="card mb-20">' +
-          '<div class="card-header"><h3 class="card-title">Đang huấn luyện phiên bản mô hình mới</h3><span id="train-pct-label" class="num fw-600">25%</span></div>' +
-          '<div class="progress-track"><div class="progress-fill" id="train-bar" style="width:25%;"></div></div>' +
-          '<div class="stepper-bar steps-3" style="margin-bottom:0;">' +
-            '<div class="step-node active" id="step-1"><span class="step-num">1</span><span>Tổng hợp dữ liệu bán hàng</span></div>' +
-            '<div class="step-node" id="step-2"><span class="step-num">2</span><span>Huấn luyện mô hình AI</span></div>' +
-            '<div class="step-node" id="step-3"><span class="step-num">3</span><span>Kiểm định độ chính xác</span></div>' +
-          '</div>' +
+        '<div class="card-header"><h3 class="card-title">Đang huấn luyện phiên bản mô hình mới</h3><span id="train-pct-label" class="num fw-600">25%</span></div>' +
+        '<div class="progress-track"><div class="progress-fill" id="train-bar" style="width:25%;"></div></div>' +
+        '<div class="stepper-bar steps-3" style="margin-bottom:0;">' +
+        '<div class="step-node active" id="step-1"><span class="step-num">1</span><span>Tổng hợp dữ liệu bán hàng</span></div>' +
+        '<div class="step-node" id="step-2"><span class="step-num">2</span><span>Huấn luyện mô hình AI</span></div>' +
+        '<div class="step-node" id="step-3"><span class="step-num">3</span><span>Kiểm định độ chính xác</span></div>' +
+        '</div>' +
         '</div>';
 
       var t1 = setTimeout(function () {
@@ -4379,19 +4379,19 @@
 
         slot.innerHTML =
           '<div class="card mb-20">' +
-            '<div class="card-header">' +
-              '<div><h3 class="card-title">So sánh mô hình mới (' + App.escapeHtml(candidate.version) + ') với hiện hành</h3><div class="card-subtitle">Đã train xong · ' + App.formatNumber(nm.samples || 0) + ' mẫu (Train: ' + (nm.train_samples || '—') + ' / Test: ' + (nm.test_samples || '—') + ')</div></div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-secondary" id="save-only-btn">Lưu nhưng không kích hoạt</button>' +
-                '<button type="button" class="btn btn-primary" id="save-act-btn">Lưu và kích hoạt</button>' +
-              '</div>' +
-            '</div>' +
-            '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="text-right">Hiện hành (' + App.escapeHtml(curr ? curr.version : 'Chưa có') + ')</th><th class="text-right">Mô hình mới (' + App.escapeHtml(candidate.version) + ')</th><th class="text-right">Chênh lệch</th></tr></thead><tbody>' +
-              '<tr><td class="fw-600">MAE (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.mae, 2) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.mae, 2) + '</td>' + diffCell(nm.mae, cm.mae, true, 2, '') + '</tr>' +
-              '<tr><td class="fw-600">RMSE (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.rmse, 2) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.rmse, 2) + '</td>' + diffCell(nm.rmse, cm.rmse, true, 2, '') + '</tr>' +
-              '<tr><td class="fw-600">R² (cao hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.r2, 3) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.r2, 3) + '</td>' + diffCell(nm.r2, cm.r2, false, 3, '') + '</tr>' +
-              '<tr><td class="fw-600">MAPE % (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.mape, 1) + '%' : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.mape, 1) + '%</td>' + diffCell(nm.mape, cm.mape, true, 1, '%') + '</tr>' +
-            '</tbody></table></div>' +
+          '<div class="card-header">' +
+          '<div><h3 class="card-title">So sánh mô hình mới (' + App.escapeHtml(candidate.version) + ') với hiện hành</h3><div class="card-subtitle">Đã train xong · ' + App.formatNumber(nm.samples || 0) + ' mẫu (Train: ' + (nm.train_samples || '—') + ' / Test: ' + (nm.test_samples || '—') + ')</div></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-secondary" id="save-only-btn">Lưu nhưng không kích hoạt</button>' +
+          '<button type="button" class="btn btn-primary" id="save-act-btn">Lưu và kích hoạt</button>' +
+          '</div>' +
+          '</div>' +
+          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="text-right">Hiện hành (' + App.escapeHtml(curr ? curr.version : 'Chưa có') + ')</th><th class="text-right">Mô hình mới (' + App.escapeHtml(candidate.version) + ')</th><th class="text-right">Chênh lệch</th></tr></thead><tbody>' +
+          '<tr><td class="fw-600">MAE (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.mae, 2) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.mae, 2) + '</td>' + diffCell(nm.mae, cm.mae, true, 2, '') + '</tr>' +
+          '<tr><td class="fw-600">RMSE (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.rmse, 2) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.rmse, 2) + '</td>' + diffCell(nm.rmse, cm.rmse, true, 2, '') + '</tr>' +
+          '<tr><td class="fw-600">R² (cao hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.r2, 3) : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.r2, 3) + '</td>' + diffCell(nm.r2, cm.r2, false, 3, '') + '</tr>' +
+          '<tr><td class="fw-600">MAPE % (thấp hơn là tốt)</td><td class="text-right num">' + (curr ? App.formatDecimal(cm.mape, 1) + '%' : '—') + '</td><td class="text-right num fw-600">' + App.formatDecimal(nm.mape, 1) + '%</td>' + diffCell(nm.mape, cm.mape, true, 1, '%') + '</tr>' +
+          '</tbody></table></div>' +
           '</div>';
 
         async function SaveVersion(activateFlag) {
@@ -4468,18 +4468,18 @@
 
     ctx.container.innerHTML =
       '<div class="page-intro">' +
-        '<div><h2>Quản lý tài khoản & Chi nhánh</h2><p>Thêm chi nhánh mới, bổ sung phân công Chủ chi nhánh quản lý và khóa/mở khóa tài khoản trực tiếp.</p></div>' +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn btn-secondary" id="branch-create-btn">🏢 Thêm chi nhánh mới</button>' +
-          '<button type="button" class="btn btn-primary" id="user-create-btn">+ Cấp tài khoản mới</button>' +
-        '</div>' +
+      '<div><h2>Quản lý tài khoản & Chi nhánh</h2><p>Thêm chi nhánh mới, bổ sung phân công Chủ chi nhánh quản lý và khóa/mở khóa tài khoản trực tiếp.</p></div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-secondary" id="branch-create-btn">🏢 Thêm chi nhánh mới</button>' +
+      '<button type="button" class="btn btn-primary" id="user-create-btn">+ Cấp tài khoản mới</button>' +
+      '</div>' +
       '</div>' +
       '<div class="filter-bar">' +
-        '<div class="form-group grow"><label class="form-label" for="usr-search">Tìm kiếm</label><input type="text" class="form-control" id="usr-search" placeholder="Họ tên, tên đăng nhập hoặc số điện thoại..."></div>' +
-        '<div class="form-group"><label class="form-label" for="usr-branch">Chi nhánh</label><select class="form-control" id="usr-branch"><option value="">Tất cả chi nhánh</option></select></div>' +
-        '<div class="form-group"><label class="form-label" for="usr-status">Trạng thái</label>' +
-          '<select class="form-control" id="usr-status"><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select>' +
-        '</div>' +
+      '<div class="form-group grow"><label class="form-label" for="usr-search">Tìm kiếm</label><input type="text" class="form-control" id="usr-search" placeholder="Họ tên, tên đăng nhập hoặc số điện thoại..."></div>' +
+      '<div class="form-group"><label class="form-label" for="usr-branch">Chi nhánh</label><select class="form-control" id="usr-branch"><option value="">Tất cả chi nhánh</option></select></div>' +
+      '<div class="form-group"><label class="form-label" for="usr-status">Trạng thái</label>' +
+      '<select class="form-control" id="usr-status"><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="LOCKED">Đã khóa</option></select>' +
+      '</div>' +
       '</div>' +
       '<div class="card" id="users-table-slot"><div style="padding: 32px; text-align: center; color: var(--text-muted);">Đang tải danh sách tài khoản...</div></div>';
 
@@ -4567,7 +4567,7 @@
       slot.innerHTML =
         '<div class="card-header"><h3 class="card-title">Danh sách tài khoản Chủ chi nhánh (' + filtered.length + ')</h3><span class="card-subtitle">Nhấn chuột phải vào một dòng để Cập nhật hoặc Khóa / Mở khóa</span></div>' +
         '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>Họ và tên</th><th>Tên đăng nhập</th><th>Chi nhánh phụ trách</th><th>Trạng thái</th>' +
+        '<th>Họ và tên</th><th>Tên đăng nhập</th><th>Chi nhánh phụ trách</th><th>Trạng thái</th>' +
         '</tr></thead><tbody>' +
         paged.rows.map(function (u) {
           var isLocked = u.status === 'LOCKED';
@@ -4577,7 +4577,7 @@
             '<td class="num">' + App.escapeHtml(u.username) + '</td>' +
             '<td>' + App.escapeHtml(branchName) + '</td>' +
             '<td><span class="status-tag ' + (isLocked ? 'status-danger' : 'status-success') + '">' + (isLocked ? 'Đã khóa' : 'Hoạt động') + '</span></td>' +
-          '</tr>';
+            '</tr>';
         }).join('') +
         '</tbody></table></div>' +
         App.renderPagination(paged, 'usr-list');
@@ -4786,21 +4786,21 @@
           '<div class="form-group mb-16"><label class="form-label" for="bf-address">Địa chỉ chi nhánh *</label><input type="text" class="form-control" id="bf-address" placeholder="Ví dụ: 123 Quang Trung, P.10, Q.Gò Vấp, TP.HCM"></div>' +
           '<div style="font-weight:600;font-size:13px;margin:16px 0 8px 0;color:var(--accent);">2. Phân công Chủ chi nhánh quản lý</div>' +
           '<div class="form-group mb-16">' +
-            '<label class="form-label">Tùy chọn bổ sung người quản lý</label>' +
-            '<div style="display:flex;gap:14px;margin-top:4px;">' +
-              '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="NEW" checked> Tạo tài khoản mới</label>' +
-              '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="EXISTING"> Gán từ tài khoản có sẵn</label>' +
-              '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="NONE"> Để sau</label>' +
-            '</div>' +
+          '<label class="form-label">Tùy chọn bổ sung người quản lý</label>' +
+          '<div style="display:flex;gap:14px;margin-top:4px;">' +
+          '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="NEW" checked> Tạo tài khoản mới</label>' +
+          '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="EXISTING"> Gán từ tài khoản có sẵn</label>' +
+          '<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="radio" name="bf-owner-type" value="NONE"> Để sau</label>' +
+          '</div>' +
           '</div>' +
           '<div id="bf-new-owner-fields">' +
-            '<div class="form-group mb-16"><label class="form-label" for="bf-owner-name">Họ tên chủ chi nhánh *</label><input type="text" class="form-control" id="bf-owner-name" placeholder="Ví dụ: Trần Văn Nam"></div>' +
-            '<div class="form-group mb-16"><label class="form-label" for="bf-owner-username">Tên đăng nhập *</label><input type="text" class="form-control" id="bf-owner-username" placeholder="Ví dụ: chunhanh_govap"></div>' +
-            '<div class="form-group mb-16"><label class="form-label" for="bf-owner-pass">Mật khẩu *</label><input type="password" class="form-control" id="bf-owner-pass" value="123456" placeholder="Tối thiểu 6 ký tự"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="bf-owner-name">Họ tên chủ chi nhánh *</label><input type="text" class="form-control" id="bf-owner-name" placeholder="Ví dụ: Trần Văn Nam"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="bf-owner-username">Tên đăng nhập *</label><input type="text" class="form-control" id="bf-owner-username" placeholder="Ví dụ: chunhanh_govap"></div>' +
+          '<div class="form-group mb-16"><label class="form-label" for="bf-owner-pass">Mật khẩu *</label><input type="password" class="form-control" id="bf-owner-pass" value="123456" placeholder="Tối thiểu 6 ký tự"></div>' +
           '</div>' +
           '<div id="bf-existing-owner-fields" style="display:none;" class="form-group mb-16">' +
-            '<label class="form-label" for="bf-existing-owner">Chọn tài khoản</label>' +
-            '<select class="form-control" id="bf-existing-owner">' + existingOwnersOpts + '</select>' +
+          '<label class="form-label" for="bf-existing-owner">Chọn tài khoản</label>' +
+          '<select class="form-control" id="bf-existing-owner">' + existingOwnersOpts + '</select>' +
           '</div>',
         footerHtml:
           '<button type="button" class="btn btn-secondary" id="bf-cancel">Hủy</button>' +
