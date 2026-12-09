@@ -201,9 +201,36 @@ class ImportService
 
         $parsed = $this->validateSalesRows($rows);
         $canConfirm = count($parsed['valid_rows']) > 0 && count($parsed['errors']) === 0;
+        $fileHash = hash_file('sha256', $file->getRealPath());
+
+        if ($fileHash === false) {
+            return [
+                'success' => false,
+                'can_confirm' => false,
+                'message' => 'Không thể xác định mã kiểm tra của tệp. Vui lòng chọn lại tệp.',
+                'summary' => ['total' => $parsed['total_rows'], 'valid' => 0, 'invalid' => $parsed['total_rows'], 'duplicates' => $parsed['duplicates_count']],
+                'valid_rows' => [],
+                'errors' => [],
+            ];
+        }
+
+        if ($canConfirm && $this->hasSuccessfulImport($branchId, 'SALES', $fileHash)) {
+            return [
+                'success' => false,
+                'can_confirm' => false,
+                'message' => 'Tệp này đã được import thành công cho chi nhánh. Hệ thống từ chối import lại để tránh trùng doanh số.',
+                'summary' => [
+                    'total' => $parsed['total_rows'],
+                    'valid' => count($parsed['valid_rows']),
+                    'invalid' => 0,
+                    'duplicates' => $parsed['duplicates_count'],
+                ],
+                'valid_rows' => [],
+                'errors' => [],
+            ];
+        }
 
         $tempPath = $canConfirm ? $file->store('temp_imports') : null;
-        $fileHash = hash_file('sha256', $file->getRealPath());
 
         return [
             'success' => true,
@@ -243,7 +270,28 @@ class ImportService
             ];
         }
 
-        $rows = $this->parseCsv(FileStorage::path($tempPath));
+        $tempFilePath = FileStorage::path($tempPath);
+        $actualFileHash = hash_file('sha256', $tempFilePath);
+        if ($actualFileHash === false) {
+            FileStorage::delete($tempPath);
+
+            return [
+                'success' => false,
+                'message' => 'Không thể xác định mã kiểm tra của tệp. Vui lòng tải lên lại.',
+            ];
+        }
+
+        if ($fileHash !== null && ! hash_equals($actualFileHash, $fileHash)) {
+            FileStorage::delete($tempPath);
+
+            return [
+                'success' => false,
+                'message' => 'Tệp đã thay đổi sau khi xem trước. Vui lòng chọn lại tệp và kiểm tra lại dữ liệu.',
+            ];
+        }
+
+        $fileHash = $actualFileHash;
+        $rows = $this->parseCsv($tempFilePath);
         array_shift($rows);
         $parsed = $this->validateSalesRows($rows);
 
@@ -262,6 +310,20 @@ class ImportService
         $validCount = count($validRecords);
 
         return DB::transaction(function () use ($branchId, $userId, $fileName, $fileHash, $asOfDate, $totalRows, $validCount, $validRecords, $tempPath) {
+            DB::table('branches')
+                ->where('id', $branchId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($this->hasSuccessfulImport($branchId, 'SALES', $fileHash)) {
+                FileStorage::delete($tempPath);
+
+                return [
+                    'success' => false,
+                    'message' => 'Tệp này đã được import thành công cho chi nhánh. Hệ thống từ chối import lại để tránh trùng doanh số.',
+                ];
+            }
+
             $import = DataImport::create([
                 'branch_id' => $branchId,
                 'user_id' => $userId,
@@ -309,6 +371,16 @@ class ImportService
                 'as_of_date' => $asOfDate,
             ];
         });
+    }
+
+    private function hasSuccessfulImport(int $branchId, string $importType, string $fileHash): bool
+    {
+        return DataImport::query()
+            ->where('branch_id', $branchId)
+            ->where('import_type', $importType)
+            ->where('file_hash', $fileHash)
+            ->where('status', 'SUCCESS')
+            ->exists();
     }
 
     /**
@@ -504,9 +576,20 @@ class ImportService
                 $rowErrors[] = ['field' => 'unit_cost', 'code' => 'INVALID_COST', 'reason' => 'Giá vốn không được âm'];
             }
 
-            $lineKey = "{$productCode}|{$saleDate}|{$qty}|{$price}|{$cost}";
+            $lineKey = implode('|', [
+                $productCode,
+                $saleDate,
+                $this->normalizeDuplicateNumber($qty, 3),
+                $this->normalizeDuplicateNumber($price, 2),
+                $this->normalizeDuplicateNumber($cost, 2),
+            ]);
             if (isset($seenRows[$lineKey])) {
                 $duplicatesCount++;
+                $rowErrors[] = [
+                    'field' => 'product_code',
+                    'code' => 'DUPLICATE_ROW',
+                    'reason' => 'Dòng bán hàng bị trùng trong cùng tệp',
+                ];
             } else {
                 $seenRows[$lineKey] = true;
             }
@@ -549,6 +632,13 @@ class ImportService
             'errors' => $errors,
             'duplicates_count' => $duplicatesCount,
         ];
+    }
+
+    private function normalizeDuplicateNumber(string $value, int $scale): string
+    {
+        return is_numeric($value)
+            ? number_format((float) $value, $scale, '.', '')
+            : trim($value);
     }
 
     private function parseCsv(string $path): array

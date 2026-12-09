@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage as StorageFacade;
 use Tests\TestCase;
 
 class Batch2And3ApiTest extends TestCase
@@ -192,6 +193,99 @@ class Batch2And3ApiTest extends TestCase
             'product_id' => $this->product1->id,
             'quantity' => 10,
         ]);
+    }
+
+    public function test_sales_import_rejects_duplicate_rows_in_the_same_file(): void
+    {
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                    . "SP_TEST_01,2026-11-25,5,12000,8000\n"
+                    . "SP_TEST_01,2026-11-25,5.000,12000.00,8000.0\n";
+        $file = UploadedFile::fake()->createWithContent('sales_duplicate_rows.csv', $csvContent);
+
+        $response = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', ['file' => $file]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('summary.valid', 1)
+            ->assertJsonPath('summary.invalid', 1)
+            ->assertJsonPath('summary.duplicates', 1)
+            ->assertJsonPath('errors.0.error_code', 'DUPLICATE_ROW');
+
+        $this->assertNull($response->json('temp_path'));
+        $this->assertDatabaseCount('sales_records', 0);
+        $this->assertDatabaseCount('data_imports', 0);
+    }
+
+    public function test_sales_import_rejects_a_file_that_was_already_confirmed(): void
+    {
+        StorageFacade::fake();
+
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                    . "SP_TEST_01,2026-11-25,5,12000,8000\n";
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_once.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_once_again.csv', $csvContent),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        StorageFacade::put('temp_imports/replayed_sales.csv', $csvContent);
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => 'temp_imports/replayed_sales.csv',
+                'file_name' => 'sales_once_again.csv',
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseCount('sales_records', 1);
+        $this->assertDatabaseCount('data_imports', 1);
+    }
+
+    public function test_sales_confirm_rejects_a_file_that_changed_after_preview(): void
+    {
+        StorageFacade::fake();
+
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                    . "SP_TEST_01,2026-11-25,5,12000,8000\n";
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_changed.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => str_repeat('0', 64),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertDatabaseCount('sales_records', 0);
+        $this->assertDatabaseCount('data_imports', 0);
     }
 
     /**
