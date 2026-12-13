@@ -67,6 +67,7 @@ SP002,2026-11-25,5,22000,17000,DH-2026-0001
    - `unit_price` phải là số không âm (`unit_price >= 0`).
    - `unit_cost` phải là số không âm (`unit_cost >= 0`).
 5. **Dòng trống:** Bỏ qua các dòng trống ở cuối file.
+6. **Xác nhận toàn bộ file:** Nếu có bất kỳ dòng bán hàng không hợp lệ nào, hệ thống khóa xác nhận và không lưu dòng bán hàng nào. Preview phải chỉ rõ số dòng, cột, giá trị, mã lỗi và cách sửa.
 
 ### 2.4. Quy tắc chống import trùng (Deduplication — SALES)
 - **Chống nạp lặp toàn bộ file:** Hệ thống tính toán mã băm SHA-256 (`file_hash`) của file tải lên và đối chiếu với các đợt import đã thành công của chi nhánh. Nếu trùng hash -> Cảnh báo người dùng file này đã từng được nạp thành công vào ngày trước đó.
@@ -166,9 +167,9 @@ Các file dưới đây nằm trong `docs/database/import_templates/` và dùng 
 | `HEADER_INVALID` | SALES & STORAGE | File thiếu cột hoặc sai thứ tự tiêu đề bắt buộc. |
 | `PRODUCT_NOT_FOUND` | SALES & STORAGE | Mã sản phẩm (`product_code`) không tồn tại trong danh mục hệ thống. |
 | `PRODUCT_INACTIVE` | SALES & STORAGE | Sản phẩm đã bị khóa hoặc ngừng kinh doanh. |
-| `DATE_FORMAT_INVALID` | SALES & STORAGE | Ngày tháng không đúng định dạng chuẩn `YYYY-MM-DD`. |
-| `FUTURE_DATE_INVALID` | SALES | Ngày bán hàng lớn hơn ngày hiện tại. |
-| `QUANTITY_INVALID` | SALES & STORAGE | Số lượng bán hoặc số lượng nhập `<= 0`. |
+| `INVALID_DATE` | SALES & STORAGE | Ngày tháng không đúng định dạng được hỗ trợ. |
+| `FUTURE_DATE` | SALES | Ngày bán hàng lớn hơn ngày hiện tại. |
+| `INVALID_QTY` | SALES & STORAGE | Số lượng bán không lớn hơn 0 hoặc số lượng nhập không hợp lệ. |
 | `PRICE_NEGATIVE` | SALES | Giá bán hoặc giá vốn `< 0`. |
 | `BATCH_CODE_EMPTY` | STORAGE | Mã lô hàng để trống. |
 | `EXPIRY_BEFORE_IMPORT` | STORAGE | Hạn sử dụng nhỏ hơn ngày nhập kho của lô. |

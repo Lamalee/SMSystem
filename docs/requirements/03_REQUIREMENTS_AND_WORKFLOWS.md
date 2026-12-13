@@ -44,8 +44,8 @@ Nguồn: báo cáo S_Market và tài liệu Note workflow backend. Tên hàm tro
 ### UC-07 Import dữ liệu bán hàng
 - Chọn CSV/Excel.
 - Kiểm tra file và dữ liệu.
-- Preview; hủy không thay đổi database.
-- Xác nhận lưu bản ghi hợp lệ vào dữ liệu bán hàng.
+- Preview hiển thị rõ lỗi theo dòng; nếu có bất kỳ dòng lỗi nào thì khóa xác nhận và không lưu dòng bán hàng nào.
+- Khi toàn bộ dòng hợp lệ, người dùng xác nhận để lưu dữ liệu; hủy không thay đổi database.
 - Ghi lịch sử import và lỗi.
 
 ### UC-08 Lịch sử import bán hàng

@@ -1171,6 +1171,9 @@
                 '<td class="text-right num fw-600">' + App.escapeHtml(daysText) + '</td>' +
                 '<td><span class="status-tag ' + (critical ? 'status-danger' : 'status-warning') + '">' + App.escapeHtml(tagText) + '</span></td>' +
                 '<td class="text-right" style="white-space:nowrap;">' +
+                (isChain && days < 0
+                  ? '<button type="button" class="btn btn-danger btn-sm alert-resolve-btn" data-idx="' + idx + '">Xử lý &amp; Xóa lô</button> '
+                  : '') +
                 '<button type="button" class="btn btn-secondary btn-sm">Xem</button>' +
                 '</td>' +
                 '</tr>';
@@ -1584,7 +1587,9 @@
         var partialImport = canConfirm && hasInvalidRows;
         var hasDuplicates = isStorage && res.duplicate_rows > 0;
         var status = !canConfirm
-          ? (hasInvalidRows ? 'Không có dòng hợp lệ — Không thể import' : 'Không có dòng mới để import')
+          ? (hasInvalidRows
+            ? (isStorage ? 'Không có dòng hợp lệ — Không thể import' : 'Có lỗi — chưa thể xác nhận')
+            : 'Không có dòng mới để import')
           : (partialImport
             ? (hasDuplicates ? '1 phần — đã loại dòng lỗi và dòng trùng' : '1 phần — các dòng lỗi sẽ bị bỏ qua')
             : (hasDuplicates ? 'Đã loại dòng trùng — sẵn sàng xác nhận' : 'Hợp lệ 100% (Sẵn sàng lưu)'));
@@ -1598,7 +1603,9 @@
 
         var bannerHtml = !canConfirm
           ? App.renderAlertBanner(hasInvalidRows ? 'error' : 'warning', hasInvalidRows
-            ? 'Tệp không có dòng hợp lệ để import. Hãy sửa dữ liệu rồi chọn lại tệp.'
+            ? (isStorage
+              ? 'Tệp không có dòng hợp lệ để import. Hãy sửa dữ liệu rồi chọn lại tệp.'
+              : 'Tệp có lỗi. Hãy sửa các dòng được liệt kê rồi tải lên lại; chưa có dòng bán hàng nào được lưu.')
             : (duplicateNotice || 'Không có dòng dữ liệu mới để import.'))
           : (partialImport
             ? App.renderAlertBanner('warning', 'Có ' + res.invalid_rows_count + ' dòng lỗi sẽ bị bỏ qua. Có thể xác nhận để chỉ lưu ' + res.valid_rows_count + ' dòng hợp lệ.' + (duplicateNotice ? ' ' + duplicateNotice : ''))
@@ -1639,9 +1646,12 @@
             var pagedErr = App.paginateList(res.error_rows, state.pageErr, 8);
             state.pageErr = pagedErr.page;
             tabBody =
-              '<div class="table-responsive"><table class="data-table" style="min-width:460px;"><thead><tr><th style="width:110px;">Dòng số</th><th style="width:140px;">Trường lỗi</th><th>Lý do lỗi</th></tr></thead><tbody>' +
+              '<div class="table-responsive"><table class="data-table" style="min-width:760px;"><thead><tr><th>Dòng</th><th>Cột</th><th>Giá trị</th><th>Mã lỗi</th><th>Lý do / cách sửa</th></tr></thead><tbody>' +
               pagedErr.rows.map(function (e) {
-                return '<tr><td class="num fw-600">Dòng ' + e.row_no + '</td><td class="num">' + App.escapeHtml(e.field_name || '—') + '</td><td class="text-danger">' + App.escapeHtml(e.reason) + '</td></tr>';
+                var errorValue = e.value !== null && e.value !== undefined
+                  ? e.value
+                  : (e.row_data && e.field_name ? e.row_data[e.field_name] : '');
+                return '<tr><td class="num fw-600">' + e.row_no + '</td><td class="num">' + App.escapeHtml(e.field_name || '—') + '</td><td class="num">' + App.escapeHtml(errorValue === null || errorValue === undefined || errorValue === '' ? '—' : String(errorValue)) + '</td><td class="num">' + App.escapeHtml(e.error_code || '—') + '</td><td class="text-danger">' + App.escapeHtml(e.suggestion || e.reason || 'Dữ liệu không hợp lệ') + (e.suggestion && e.reason ? '<br><span>' + App.escapeHtml(e.reason) + '</span>' : '') + '</td></tr>';
               }).join('') +
               '</tbody></table></div>' +
               App.renderPagination(pagedErr, 'imp-err');

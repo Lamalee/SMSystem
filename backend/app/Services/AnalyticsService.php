@@ -364,7 +364,7 @@ class AnalyticsService
         $branches = Branch::query()
             ->when($branchId, fn ($query) => $query->where('id', $branchId))
             ->orderBy('id')
-            ->get(['id', 'name', 'code']);
+            ->get(['id', 'name']);
         $branchContributions = $branches->map(function ($branch) use ($branchTotals, $revenue) {
             $totals = $branchTotals->firstWhere('branch_id', $branch->id);
             $bRevenue = (float) ($totals?->branch_revenue ?? 0);

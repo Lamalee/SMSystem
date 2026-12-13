@@ -175,7 +175,8 @@ class Batch4AnalyticsApiTest extends TestCase
                 'kpi' => ['revenue', 'profit', 'profit_margin'],
                 'branch_contributions',
                 'daily_trends',
-            ]);
+            ])
+            ->assertJsonPath('branch_contributions.0.branch_code', null);
 
         // Tổng chuỗi = CN1 (480,000) + CN2 (15 * 15,000 = 225,000) = 705,000
         $this->assertEquals(705000, $response->json('kpi.revenue'));

@@ -32,6 +32,37 @@ class Batch2And3ApiTest extends TestCase
 
     protected Product $product2;
 
+    private function importTemplateContent(string $fileName): string
+    {
+        $path = dirname(base_path()).DIRECTORY_SEPARATOR.'docs'
+            .DIRECTORY_SEPARATOR.'database'.DIRECTORY_SEPARATOR.'import_templates'
+            .DIRECTORY_SEPARATOR.$fileName;
+        $contents = file_get_contents($path);
+
+        if ($contents === false) {
+            self::fail("Import test fixture not found: {$path}");
+        }
+
+        return $contents;
+    }
+
+    private function ensureActiveProducts(array $codes): void
+    {
+        foreach ($codes as $code) {
+            Product::updateOrCreate(
+                ['code' => $code],
+                [
+                    'category_id' => $this->product1->category_id,
+                    'name' => "Test product {$code}",
+                    'unit' => 'Cái',
+                    'cost_price' => 10000,
+                    'sale_price' => 12000,
+                    'status' => 'ACTIVE',
+                ]
+            );
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -681,22 +712,72 @@ class Batch2And3ApiTest extends TestCase
         $this->assertDatabaseCount('sales_records', 2);
     }
 
-    public function test_sales_import_saves_valid_rows_and_records_unknown_product_errors(): void
+    public function test_sales_import_fixture_reports_all_row_errors_and_blocks_confirmation(): void
     {
         StorageFacade::fake();
-        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
-                    ."SP_TEST_01,2026-11-25,5,12000,8000\n"
-                    ."SP999999,2026-11-25,3,20000,15000\n";
+        $this->ensureActiveProducts(['SP001', 'SP002']);
+        $csvContent = $this->importTemplateContent('04_sales_co_loi.csv');
+        $futureDate = date('Y-m-d', strtotime('+1 day'));
+        $csvContent = str_replace('SP001,2026-12-25,10,95000,68000', "SP001,{$futureDate},10,95000,68000", $csvContent);
+        $csvContent .= 'SP001,'.date('Y-m-d', strtotime('-1 day')).",1,95000,68000\n";
 
         $preview = $this->actingAs($this->branchOwner, 'sanctum')
             ->postJson('/api/imports/sales/preview', [
-                'file' => UploadedFile::fake()->createWithContent('sales_partial.csv', $csvContent),
+                'file' => UploadedFile::fake()->createWithContent('04_sales_co_loi.csv', $csvContent),
             ])
             ->assertStatus(200)
-            ->assertJsonPath('can_confirm', true)
-            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('summary.total', 4)
             ->assertJsonPath('summary.valid', 1)
-            ->assertJsonPath('summary.invalid', 1);
+            ->assertJsonPath('summary.invalid', 3);
+
+        $errors = $preview->json('errors');
+        $this->assertCount(3, $errors);
+        $this->assertSame(
+            [
+                [2, 'sale_date', $futureDate, 'FUTURE_DATE'],
+                [3, 'quantity', '0', 'INVALID_QTY'],
+                [4, 'product_code', 'SP888', 'PRODUCT_NOT_FOUND'],
+            ],
+            array_map(
+                fn (array $error) => [$error['row_no'], $error['field_name'], $error['value'], $error['error_code']],
+                $errors
+            )
+        );
+        $this->assertNotEmpty($errors[0]['suggestion']);
+        $this->assertNotEmpty($errors[1]['suggestion']);
+        $this->assertNotEmpty($errors[2]['suggestion']);
+
+        StorageFacade::put('temp_imports/sales_with_errors.csv', $csvContent);
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => 'temp_imports/sales_with_errors.csv',
+                'file_name' => '04_sales_co_loi.csv',
+                'file_hash' => hash('sha256', $csvContent),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('can_confirm', false)
+            ->assertJsonCount(3, 'errors');
+
+        $this->assertDatabaseCount('sales_records', 0);
+        $this->assertDatabaseCount('data_imports', 0);
+    }
+
+    public function test_sales_valid_template_03_can_still_be_imported(): void
+    {
+        StorageFacade::fake();
+        $this->ensureActiveProducts(['SP001', 'SP006', 'SP010']);
+        $csvContent = $this->importTemplateContent('03_sales_hop_le.csv');
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('03_sales_hop_le.csv', $csvContent),
+            ])
+            ->assertOk()
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.valid', 6)
+            ->assertJsonPath('summary.invalid', 0);
 
         $this->actingAs($this->branchOwner, 'sanctum')
             ->postJson('/api/imports/sales/confirm', [
@@ -704,24 +785,27 @@ class Batch2And3ApiTest extends TestCase
                 'file_name' => $preview->json('file_name'),
                 'file_hash' => $preview->json('file_hash'),
             ])
-            ->assertStatus(200)
+            ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('status', 'PARTIAL_SUCCESS')
-            ->assertJsonPath('valid_rows', 1)
-            ->assertJsonPath('error_rows', 1);
+            ->assertJsonPath('status', 'SUCCESS')
+            ->assertJsonPath('valid_rows', 6);
 
-        $this->assertDatabaseCount('sales_records', 1);
-        $this->assertDatabaseHas('data_imports', [
-            'import_type' => 'SALES',
-            'status' => 'PARTIAL_SUCCESS',
-            'valid_rows' => 1,
-            'error_rows' => 1,
-        ]);
-        $this->assertDatabaseHas('import_errors', [
-            'row_no' => 3,
-            'error_code' => 'PRODUCT_NOT_FOUND',
-            'reason' => 'Mã sản phẩm không tồn tại hoặc ngừng kinh doanh: SP999999. Vui lòng liên hệ Quản lý chuỗi cửa hàng để bổ sung sản phẩm.',
-        ]);
+        $this->assertDatabaseCount('sales_records', 6);
+    }
+
+    public function test_sales_preview_explains_missing_and_extra_header_columns(): void
+    {
+        $response = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent(
+                    'sales_bad_header.csv',
+                    "product_code,sale_date,quantity,unit_price,wrong_col\nSP_TEST_01,2026-11-25,1,12000,8000\n"
+                ),
+            ])
+            ->assertStatus(422);
+
+        $this->assertStringContainsString('Thiếu cột: unit_cost', $response->json('message'));
+        $this->assertStringContainsString('Cột thừa hoặc không hỗ trợ: wrong_col', $response->json('message'));
     }
 
     public function test_sales_import_keeps_identical_rows_from_the_same_file(): void
@@ -1118,23 +1202,29 @@ class Batch2And3ApiTest extends TestCase
             'import_id' => $import->id,
             'branch_id' => $this->branch->id,
             'product_id' => $product->id,
-            'code' => 'LOT_EXP_OWN',
+            'code' => 'MT-CN1-SP004-EXP',
             'import_date' => now()->subDays(10)->toDateString(),
             'expiry_date' => now()->subDays(1)->toDateString(),
             'qty_remaining' => 5,
         ]);
 
+        $this->actingAs($this->chainManager, 'sanctum')
+            ->getJson('/api/inventory/chain/alerts')
+            ->assertOk()
+            ->assertJsonPath('expired_batches.0.id', $lot->id)
+            ->assertJsonPath('expired_batches.0.batch_code', 'MT-CN1-SP004-EXP');
+
         // Chủ chi nhánh chỉ xem, không được xóa -> 403
         $this->actingAs($this->branchOwner, 'sanctum')
             ->deleteJson('/api/inventory/lots/'.$lot->id)
             ->assertStatus(403);
-        $this->assertDatabaseHas('storages', ['id' => $lot->id]);
+        $this->assertDatabaseHas('storages', ['id' => $lot->id, 'code' => 'MT-CN1-SP004-EXP']);
 
         // Quản lý chuỗi được xử lý & xóa -> 200
         $this->actingAs($this->chainManager, 'sanctum')
             ->deleteJson('/api/inventory/lots/'.$lot->id)
             ->assertStatus(200)
             ->assertJson(['success' => true]);
-        $this->assertDatabaseMissing('storages', ['id' => $lot->id]);
+        $this->assertDatabaseMissing('storages', ['code' => 'MT-CN1-SP004-EXP']);
     }
 }

@@ -42,10 +42,12 @@ class ImportService
         $header = array_shift($rows);
         $expectedHeader = ['product_code', 'batch_code', 'import_date', 'expiry_date', 'qty_remaining'];
         if (! $this->validateHeader($header, $expectedHeader)) {
+            $message = $this->headerErrorMessage($header, $expectedHeader);
+
             return [
                 'success' => false,
                 'can_confirm' => false,
-                'message' => 'Cột tiêu đề không đúng chuẩn 5 cột: '.implode(', ', $expectedHeader),
+                'message' => $message,
                 'summary' => ['total' => 0, 'valid' => 0, 'invalid' => 0, 'duplicates' => 0],
                 'valid_rows' => [],
                 'errors' => [],
@@ -312,13 +314,19 @@ class ImportService
 
         $header = array_shift($rows);
         $expectedHeader = ['product_code', 'sale_date', 'quantity', 'unit_price', 'unit_cost'];
+        $headerWithTransactionId = [...$expectedHeader, 'transaction_id'];
         $hasTransactionId = count($header) === 6
-            && $this->validateHeader($header, [...$expectedHeader, 'transaction_id']);
+            && $this->validateHeader($header, $headerWithTransactionId);
         if (! $this->validateHeader($header, $expectedHeader) && ! $hasTransactionId) {
+            $message = $this->headerErrorMessage(
+                $header,
+                count($header) > count($expectedHeader) ? $headerWithTransactionId : $expectedHeader
+            );
+
             return [
                 'success' => false,
                 'can_confirm' => false,
-                'message' => 'Cột tiêu đề không đúng chuẩn 5 cột: '.implode(', ', $expectedHeader),
+                'message' => $message,
                 'summary' => ['total' => 0, 'valid' => 0, 'invalid' => 0, 'duplicates' => 0],
                 'valid_rows' => [],
                 'errors' => [],
@@ -361,14 +369,14 @@ class ImportService
         $existingSales = $this->excludeExistingSalesRows($parsed['valid_rows'], $branchId);
         $parsed['valid_rows'] = $existingSales['rows'];
         $parsed['duplicates_count'] += $existingSales['duplicates_count'];
-        $canConfirm = count($parsed['valid_rows']) > 0;
+        $canConfirm = count($parsed['valid_rows']) > 0 && count($parsed['errors']) === 0;
         $tempPath = $canConfirm ? $this->storePreviewFile($file) : null;
 
         return [
             'success' => true,
             'can_confirm' => $canConfirm,
             'message' => count($parsed['errors']) > 0
-                ? 'Tệp có dòng lỗi; các dòng hợp lệ vẫn có thể được import.'
+                ? 'Tệp có dòng lỗi. Vui lòng sửa toàn bộ lỗi trước khi xác nhận; chưa có dữ liệu nào được lưu.'
                 : ($parsed['duplicates_count'] > 0
                     ? "Đã phát hiện {$parsed['duplicates_count']} dòng trùng và loại khỏi lô import. Chỉ các dòng bán hàng mới sẽ được lưu khi xác nhận."
                     : ($canConfirm
@@ -431,18 +439,39 @@ class ImportService
         $rows = $this->parseImportFile($tempFilePath, $fileName);
         $header = array_shift($rows) ?? [];
         $expectedHeader = ['product_code', 'sale_date', 'quantity', 'unit_price', 'unit_cost'];
+        $headerWithTransactionId = [...$expectedHeader, 'transaction_id'];
         $hasTransactionId = count($header) === 6
-            && $this->validateHeader($header, [...$expectedHeader, 'transaction_id']);
+            && $this->validateHeader($header, $headerWithTransactionId);
         if (! $this->validateHeader($header, $expectedHeader) && ! $hasTransactionId) {
             FileStorage::delete($tempPath);
+            $message = $this->headerErrorMessage(
+                $header,
+                count($header) > count($expectedHeader) ? $headerWithTransactionId : $expectedHeader
+            );
 
             return [
                 'success' => false,
-                'message' => 'Cột tiêu đề không đúng chuẩn 5 cột: '.implode(', ', $expectedHeader),
+                'message' => $message,
             ];
         }
 
         $parsed = $this->validateSalesRows($rows, $hasTransactionId);
+
+        if (count($parsed['errors']) > 0) {
+            FileStorage::delete($tempPath);
+
+            return [
+                'success' => false,
+                'can_confirm' => false,
+                'message' => 'Tệp có dòng lỗi. Vui lòng sửa toàn bộ lỗi trước khi xác nhận; chưa có dữ liệu nào được lưu.',
+                'errors' => $parsed['errors'],
+                'summary' => [
+                    'total' => $parsed['total_rows'],
+                    'valid' => count($parsed['valid_rows']),
+                    'invalid' => count(array_unique(array_column($parsed['errors'], 'row_no'))),
+                ],
+            ];
+        }
 
         if (count($parsed['valid_rows']) === 0) {
             FileStorage::delete($tempPath);
@@ -455,13 +484,11 @@ class ImportService
         }
 
         $validRecords = $parsed['valid_rows'];
-        $rowErrors = $parsed['errors'];
         $totalRows = $parsed['total_rows'];
         $validCount = count($validRecords);
-        $errorRows = count(array_unique(array_column($rowErrors, 'row_no')));
 
         try {
-            return DB::transaction(function () use ($branchId, $userId, $fileName, $fileHash, $asOfDate, $totalRows, $validCount, $validRecords, $rowErrors, $errorRows, $tempPath) {
+            return DB::transaction(function () use ($branchId, $userId, $fileName, $fileHash, $asOfDate, $totalRows, $validCount, $validRecords, $tempPath) {
                 DB::table('branches')
                     ->where('id', $branchId)
                     ->lockForUpdate()
@@ -499,21 +526,10 @@ class ImportService
                     'imported_at' => now(),
                     'total_rows' => $totalRows,
                     'valid_rows' => $validCount,
-                    'error_rows' => $errorRows,
+                    'error_rows' => 0,
                     'duplicate_rows' => $duplicateCount,
-                    'status' => $errorRows > 0 ? 'PARTIAL_SUCCESS' : 'SUCCESS',
+                    'status' => 'SUCCESS',
                 ]);
-
-                foreach ($rowErrors as $rowError) {
-                    ImportError::create([
-                        'import_id' => $import->id,
-                        'row_no' => $rowError['row_no'],
-                        'field_name' => $rowError['field_name'],
-                        'error_code' => $rowError['error_code'],
-                        'reason' => $rowError['reason'],
-                        'row_data' => $rowError['row_data'],
-                    ]);
-                }
 
                 $insertRows = array_map(function ($rec) use ($branchId, $import) {
                     return [
@@ -536,14 +552,12 @@ class ImportService
 
                 return [
                     'success' => true,
-                    'message' => $errorRows > 0
-                        ? "Đã lưu {$validCount} dòng bán hàng hợp lệ; bỏ qua {$errorRows} dòng lỗi."
-                        : "Đã nạp thành công {$validCount} dòng dữ liệu bán hàng vào hệ thống!",
+                    'message' => "Đã nạp thành công {$validCount} dòng dữ liệu bán hàng vào hệ thống!",
                     'import_id' => $import->id,
                     'status' => $import->status,
                     'total_rows' => $totalRows,
                     'valid_rows' => $validCount,
-                    'error_rows' => $errorRows,
+                    'error_rows' => 0,
                     'duplicate_rows' => $duplicateCount,
                     'file_name' => $fileName,
                     'import_type' => 'SALES',
@@ -882,38 +896,84 @@ class ImportService
 
             $rowErrors = [];
 
-            if ($productCode === '' || ! isset($products[$productCode])) {
+            if ($productCode === '') {
+                $rowErrors[] = [
+                    'field' => 'product_code',
+                    'code' => 'REQUIRED',
+                    'value' => $productCode,
+                    'reason' => 'Mã sản phẩm không được để trống.',
+                    'suggestion' => 'Nhập mã sản phẩm đang hoạt động trong hệ thống.',
+                ];
+            } elseif (! isset($products[$productCode])) {
                 $rowErrors[] = [
                     'field' => 'product_code',
                     'code' => 'PRODUCT_NOT_FOUND',
-                    'reason' => "Mã sản phẩm không tồn tại hoặc ngừng kinh doanh: {$productCode}. Vui lòng liên hệ Quản lý chuỗi cửa hàng để bổ sung sản phẩm.",
+                    'value' => $productCode,
+                    'reason' => "Mã sản phẩm không tồn tại hoặc ngừng kinh doanh: {$productCode}.",
+                    'suggestion' => 'Kiểm tra lại mã sản phẩm hoặc liên hệ Quản lý chuỗi để bổ sung sản phẩm.',
                 ];
             }
 
             $normalizedSaleDate = $this->normalizeDate($saleDate);
             if ($normalizedSaleDate === null) {
-                $rowErrors[] = ['field' => 'sale_date', 'code' => 'INVALID_DATE', 'reason' => 'Ngày bán không hợp lệ (hỗ trợ YYYY-MM-DD hoặc DD/MM/YYYY)'];
+                $rowErrors[] = [
+                    'field' => 'sale_date',
+                    'code' => 'INVALID_DATE',
+                    'value' => $saleDate,
+                    'reason' => 'Ngày bán không đúng định dạng hoặc không tồn tại.',
+                    'suggestion' => 'Nhập ngày hợp lệ theo định dạng YYYY-MM-DD hoặc DD/MM/YYYY.',
+                ];
             } else {
                 $saleDate = $normalizedSaleDate;
                 if ($saleDate > $today) {
-                    $rowErrors[] = ['field' => 'sale_date', 'code' => 'FUTURE_DATE', 'reason' => 'Ngày bán không được lớn hơn ngày hiện tại'];
+                    $rowErrors[] = [
+                        'field' => 'sale_date',
+                        'code' => 'FUTURE_DATE',
+                        'value' => $saleDate,
+                        'reason' => 'Ngày bán không được lớn hơn ngày hiện tại.',
+                        'suggestion' => 'Sửa ngày bán về hôm nay hoặc một ngày trước đó.',
+                    ];
                 }
             }
 
             if (! is_numeric($qty) || (float) $qty <= 0) {
-                $rowErrors[] = ['field' => 'quantity', 'code' => 'INVALID_QTY', 'reason' => 'Số lượng bán phải lớn hơn 0'];
+                $rowErrors[] = [
+                    'field' => 'quantity',
+                    'code' => 'INVALID_QTY',
+                    'value' => $qty,
+                    'reason' => 'Số lượng bán phải là số lớn hơn 0.',
+                    'suggestion' => 'Nhập số lượng lớn hơn 0.',
+                ];
             }
 
             if (! is_numeric($price) || (float) $price < 0) {
-                $rowErrors[] = ['field' => 'unit_price', 'code' => 'INVALID_PRICE', 'reason' => 'Đơn giá bán không được âm'];
+                $rowErrors[] = [
+                    'field' => 'unit_price',
+                    'code' => 'INVALID_PRICE',
+                    'value' => $price,
+                    'reason' => 'Đơn giá bán phải là số không âm.',
+                    'suggestion' => 'Nhập giá bán bằng 0 hoặc lớn hơn.',
+                ];
             }
 
             if (! is_numeric($cost) || (float) $cost < 0) {
-                $rowErrors[] = ['field' => 'unit_cost', 'code' => 'INVALID_COST', 'reason' => 'Giá vốn không được âm'];
+                $rowErrors[] = [
+                    'field' => 'unit_cost',
+                    'code' => 'INVALID_COST',
+                    'value' => $cost,
+                    'reason' => 'Giá vốn phải là số không âm.',
+                    'suggestion' => 'Nhập giá vốn bằng 0 hoặc lớn hơn.',
+                ];
             }
 
             if (mb_strlen($transactionId) > 100) {
-                $rowErrors[] = ['field' => 'transaction_id', 'code' => 'INVALID_TRANSACTION_ID', 'reason' => 'Mã đơn hàng không được vượt quá 100 ký tự'];
+                $rowErrors[] = [
+                    'field' => 'transaction_id',
+                    'code' => 'INVALID_TRANSACTION_ID',
+                    'value' => $transactionId,
+                    'reason' => 'Mã đơn hàng không được vượt quá 100 ký tự.',
+                    'suggestion' => 'Rút ngắn mã đơn hàng còn tối đa 100 ký tự.',
+                ];
             }
 
             if (! empty($rowErrors)) {
@@ -922,7 +982,9 @@ class ImportService
                         'row_no' => $rowNo,
                         'field_name' => $err['field'],
                         'error_code' => $err['code'],
+                        'value' => $err['value'] ?? null,
                         'reason' => $err['reason'],
+                        'suggestion' => $err['suggestion'] ?? $err['reason'],
                         'row_data' => [
                             'product_code' => $productCode,
                             'sale_date' => $saleDate,
@@ -1043,16 +1105,39 @@ class ImportService
 
     private function validateHeader(array $actual, array $expected): bool
     {
-        $actualClean = array_map(function ($val) {
+        return $this->normalizeHeader($actual) === array_map('strtolower', $expected);
+    }
+
+    private function headerErrorMessage(array $actual, array $expected): string
+    {
+        $actualClean = $this->normalizeHeader($actual);
+        $expectedClean = array_map('strtolower', $expected);
+        $missing = array_values(array_diff($expectedClean, $actualClean));
+        $extra = array_values(array_diff($actualClean, $expectedClean));
+        $details = [];
+
+        if ($missing !== []) {
+            $details[] = 'Thiếu cột: '.implode(', ', $missing).'.';
+        }
+        if ($extra !== []) {
+            $extra = array_map(fn ($column) => $column === '' ? '(cột trống)' : $column, $extra);
+            $details[] = 'Cột thừa hoặc không hỗ trợ: '.implode(', ', $extra).'.';
+        }
+        if ($missing === [] && $extra === []) {
+            $details[] = 'Thứ tự cột hiện tại không đúng.';
+        }
+
+        return 'Header không hợp lệ. '.implode(' ', $details).' Thứ tự yêu cầu: '.implode(', ', $expected).'.';
+    }
+
+    private function normalizeHeader(array $header): array
+    {
+        return array_map(function ($val) {
             $clean = preg_replace('/^\xEF\xBB\xBF/', '', (string) $val);
             $clean = preg_replace('/[\x00-\x1F\x80-\xFF]/', '', $clean);
 
             return trim(strtolower($clean));
-        }, $actual);
-
-        $expectedClean = array_map('strtolower', $expected);
-
-        return $actualClean === $expectedClean;
+        }, $header);
     }
 
     private function normalizeDate(string $raw): ?string

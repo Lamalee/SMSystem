@@ -84,7 +84,7 @@ npm run build
 > - Bảng `storages` chỉ lưu số lượng tồn thực tế `qty_remaining` (đã bỏ `qty_received`).
 > - File CSV nhập kho có **5 cột**: `product_code,batch_code,import_date,expiry_date,qty_remaining`.
 > - Khóa lô nhập kho là `UNIQUE(branch_id, product_id, code)`. Dòng trùng với lô đã lưu hoặc trùng lô trước đó trong cùng file được đếm là duplicate và loại khỏi lô import; khi xác nhận, backend kiểm tra lại để tránh ghi đè tồn kho.
-> - Import hỗ trợ lưu một phần: khi có dòng hợp lệ và dòng lỗi, chỉ lưu các dòng hợp lệ, ghi chi tiết dòng lỗi vào `import_errors` và đặt `data_imports.status = 'PARTIAL_SUCCESS'`. Nếu không có dòng hợp lệ thì không cho xác nhận. Dòng duplicate được loại khỏi lô và không ghi đè dữ liệu đã lưu.
+> - Nhập kho cho phép lưu một phần: khi có dòng hợp lệ và dòng lỗi, chỉ lưu dòng hợp lệ, ghi chi tiết vào `import_errors` và đặt trạng thái `PARTIAL_SUCCESS`. Bán hàng yêu cầu toàn bộ dòng hợp lệ; nếu có lỗi thì khóa xác nhận và không lưu dòng nào. Dòng duplicate vẫn được loại khỏi lô, không ghi đè dữ liệu đã lưu.
 
 ### UC-03: Import dữ liệu nhập hàng (`/api/imports/storage/preview` & `/confirm`)
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
@@ -101,7 +101,7 @@ npm run build
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
 | :--- | :--- | :--- | :--- |
 | **TC-07.1** | Preview & Confirm file bán hàng hợp lệ | Tải `test_ban_hang.csv` ở trang **Import bán hàng** → Preview → Xác nhận. | Preview trả `can_confirm = true`. Confirm trả `200`: lưu các dòng vào `sales_records` (kèm `unit_price`, `unit_cost` từ bảng `products` nếu cần) và ghi lịch sử `import_type = 'SALES'` vào `data_imports`. |
-| **TC-07.2** | File bán hàng có cả dòng hợp lệ và lỗi | Tải file bán hàng có mã SP sai, ngày sai định dạng hoặc số lượng ≤ 0 cùng các dòng hợp lệ. | Preview liệt kê từng dòng lỗi + lý do; nếu còn dòng hợp lệ, confirm chỉ lưu dòng hợp lệ và ghi `PARTIAL_SUCCESS` cùng `import_errors`. Nếu 0 dòng hợp lệ, không ghi vào `sales_records` và khóa xác nhận. |
+| **TC-07.2** | File bán hàng có dòng lỗi | Tải file bán hàng có mã SP sai, ngày tương lai hoặc số lượng ≤ 0. | Preview liệt kê số dòng, cột, giá trị lỗi, mã lỗi và cách sửa. Có bất kỳ lỗi nào thì khóa xác nhận; confirm cũng từ chối và không ghi dòng nào vào `sales_records`. |
 | **TC-IMPORT-SALES-09** | Chặn import lại file bán hàng đã lưu | Tải lại đúng file đã import thành công cho cùng chi nhánh; thử xác nhận lại từ một preview còn hiệu lực. | Preview/confirm trả thông báo `File đã được import`, không cho xác nhận và `sales_records` không đổi. File hash của import `FAILED`, loại khác hoặc chi nhánh khác không chặn lần thử. |
 
 ### UC-04 & UC-08: Lịch sử Import Nhập hàng & Bán hàng (`GET /api/imports/history`)
