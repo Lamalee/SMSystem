@@ -11,12 +11,14 @@ class SalesRecord extends Model
     use HasFactory;
 
     protected $table = 'sales_records';
+
     public $timestamps = false;
 
     protected $fillable = [
         'import_id',
         'branch_id',
         'product_id',
+        'transaction_id',
         'sale_date',
         'quantity',
         'unit_price',

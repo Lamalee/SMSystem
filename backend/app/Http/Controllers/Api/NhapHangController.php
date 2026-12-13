@@ -22,8 +22,17 @@ class NhapHangController extends Controller
      */
     public function importNhapHang(Request $request): JsonResponse
     {
+        $file = $request->file('file');
+        $allowedExtensions = ['csv', 'txt', 'xlsx', 'xls'];
+        $isEmptySupportedFile = $file
+            && $file->getSize() === 0
+            && in_array(strtolower($file->getClientOriginalExtension()), $allowedExtensions, true);
+
         $request->validate([
-            'file' => 'required|file|mimes:csv,txt|max:10240',
+            'file' => array_merge(
+                ['required', 'file', 'max:10240'],
+                $isEmptySupportedFile ? [] : ['mimes:csv,txt,xlsx,xls']
+            ),
             'as_of_date' => 'nullable|date_format:Y-m-d',
             'branch_id' => 'nullable|integer|exists:branches,id',
         ]);
@@ -37,7 +46,7 @@ class NhapHangController extends Controller
             return response()->json(['message' => 'Vui lòng chọn chi nhánh cần nhập kho.'], 422);
         }
 
-        $result = $this->importService->previewStorage($request->file('file'), (int) $branchId, $request->input('as_of_date'));
+        $result = $this->importService->previewStorage($file, (int) $branchId, $request->input('as_of_date'));
 
         return response()->json($result, $result['success'] ? 200 : 422);
     }
@@ -76,11 +85,20 @@ class NhapHangController extends Controller
      */
     public function layDanhSachImport(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'type' => 'nullable|in:STORAGE,SALES',
+            'status' => 'nullable|in:SUCCESS,PARTIAL_SUCCESS,FAILED',
+            'per_page' => 'nullable|integer|min:1|max:100',
+        ]);
         $user = $request->user();
         $branchId = $user->role === 'BRANCH_OWNER' ? $user->branch_id : $request->query('branch_id');
-        $type = $request->query('type'); // STORAGE, SALES
 
-        $history = $this->importService->getImportHistory($branchId ? (int) $branchId : null, $type);
+        $history = $this->importService->getImportHistory(
+            $branchId ? (int) $branchId : null,
+            $validated['type'] ?? null,
+            (int) ($validated['per_page'] ?? 15),
+            $validated['status'] ?? null
+        );
 
         return response()->json($history);
     }

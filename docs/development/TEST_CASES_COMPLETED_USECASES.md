@@ -31,7 +31,7 @@ Tài liệu tổng hợp toàn bộ kịch bản kiểm thử End-to-End (Fronte
 Đặt tại `docs/database/import_templates/`:
 - `storage_import_template.csv` — File mẫu chuẩn **5 cột**: `product_code,batch_code,import_date,expiry_date,qty_remaining`
 - `test_nhap_kho_thanh_cong.csv` — File nhập kho 100% hợp lệ
-- `test_nhap_kho_loi.csv` — File nhập kho có dòng lỗi để kiểm thử chặn **All-or-Nothing**
+- `test_nhap_kho_loi.csv` — File nhập kho có cả dòng hợp lệ và lỗi để kiểm thử import một phần
 - `sales_import_template.csv` / `test_ban_hang.csv` — File mẫu nhập bán hàng
 
 ### 1.4 Chạy bộ test tự động (Automated Verification)
@@ -83,23 +83,26 @@ npm run build
 > **Quy tắc nghiệp vụ đã chuẩn hóa:**
 > - Bảng `storages` chỉ lưu số lượng tồn thực tế `qty_remaining` (đã bỏ `qty_received`).
 > - File CSV nhập kho có **5 cột**: `product_code,batch_code,import_date,expiry_date,qty_remaining`.
-> - Chính sách **All-or-Nothing**: Nếu file có **bất kỳ 1 dòng lỗi hoặc dòng trùng lặp nào**, hệ thống **cấm xác nhận import 1 phần** (`can_confirm = false`), tự chuyển sang tab Lỗi, khóa nút Xác nhận và yêu cầu người dùng sửa file rồi chọn lại tệp.
+> - Khóa lô nhập kho là `UNIQUE(branch_id, product_id, code)`. Dòng trùng với lô đã lưu hoặc trùng lô trước đó trong cùng file được đếm là duplicate và loại khỏi lô import; khi xác nhận, backend kiểm tra lại để tránh ghi đè tồn kho.
+> - Import hỗ trợ lưu một phần: khi có dòng hợp lệ và dòng lỗi, chỉ lưu các dòng hợp lệ, ghi chi tiết dòng lỗi vào `import_errors` và đặt `data_imports.status = 'PARTIAL_SUCCESS'`. Nếu không có dòng hợp lệ thì không cho xác nhận. Dòng duplicate được loại khỏi lô và không ghi đè dữ liệu đã lưu.
 
 ### UC-03: Import dữ liệu nhập hàng (`/api/imports/storage/preview` & `/confirm`)
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
 | :--- | :--- | :--- | :--- |
 | **TC-03.1** | Tải file CSV mẫu chuẩn | Ở trang **Import nhập hàng**, bấm **Tải file CSV mẫu**. | Tải về file CSV đúng header 5 cột `product_code,batch_code,import_date,expiry_date,qty_remaining`. |
-| **TC-03.2** | Preview & Confirm file 100% hợp lệ | Tải `test_nhap_kho_thanh_cong.csv` → bấm **Kiểm tra dữ liệu** → bấm **Xác nhận import**. | Preview trả `200`, `error_rows = 0`, `can_confirm = true`. Confirm trả `200`: tạo mới lô chưa có hoặc cập nhật `qty_remaining` lô đã tồn tại trong bảng `storages` trong 1 transaction; ghi 1 bản ghi `status = 'SUCCESS'` vào `data_imports`. |
-| **TC-03.3** | Chặn All-or-Nothing khi file có dòng lỗi | Tải `test_nhap_kho_loi.csv` (chứa mã SP không tồn tại / số lượng âm / hạn dùng trước ngày nhập / trùng mã lô) → bấm **Kiểm tra dữ liệu**. | Preview trả `200`, `error_rows > 0`, `can_confirm = false`, `temp_path = null`. UI tự chuyển sang tab **Danh sách lỗi** hiển thị rõ số dòng + nguyên nhân, khóa nút **Xác nhận import**, yêu cầu chọn lại tệp. |
+| **TC-03.2** | Preview & Confirm file có lô mới | Tải `test_nhap_kho_thanh_cong.csv` → bấm **Kiểm tra dữ liệu** → bấm **Xác nhận import**. | Preview trả `200`, `error_rows = 0`, `can_confirm = true`. Confirm trả `200`: chỉ tạo mới các lô chưa có trong `storages` trong 1 transaction; ghi số dòng duplicate và số dòng mới đã lưu vào `data_imports`. |
+| **TC-03.3** | Import một phần khi file có dòng lỗi | Tải file nhập kho có dòng hợp lệ và dòng không hợp lệ → bấm **Kiểm tra dữ liệu** rồi xác nhận. | Preview liệt kê số dòng và lý do lỗi; nếu còn dòng hợp lệ thì `can_confirm = true`. Confirm chỉ lưu dòng hợp lệ, ghi `PARTIAL_SUCCESS` và `import_errors`; nếu 0 dòng hợp lệ thì không cho xác nhận. |
 | **TC-03.4** | Cố tình gọi API Confirm khi file lỗi | Gọi trực tiếp `POST /api/imports/storage/confirm` với `temp_path` rỗng/không hợp lệ. | API trả `422`, không ghi bất kỳ dòng nào vào `storages`. |
 | **TC-03.5** | Hủy sau khi Preview | Preview file hợp lệ thành công nhưng bấm **Hủy / Chọn lại tệp** (không bấm Xác nhận). | Không thay đổi dữ liệu trong bảng `storages` và `data_imports`. |
 | **TC-03.6** | Cô lập chi nhánh (`BRANCH_OWNER`) | `BRANCH_OWNER` thực hiện import nhập hàng. | Backend tự lấy `branch_id` từ server-side user identity, chỉ cập nhật `storages` của đúng chi nhánh đó. |
+| **TC-03.7** | Bỏ qua lô trùng đã lưu, trùng trong file và trùng phát sinh sau preview | Tải file có cả lô đã lưu và lô mới; xác nhận file có lặp cùng sản phẩm + mã lô; hoặc tạo lô từ phiên khác sau khi preview nhưng trước khi xác nhận. | Preview/confirm đếm duplicate theo `(branch_id, product_id, code)`, loại duplicate khỏi lô import và hiển thị số dòng bị bỏ qua. Confirm chỉ insert lô mới; `qty_remaining` của lô đã có không đổi và số dòng `storages` chỉ tăng theo số lô mới. |
 
 ### UC-07: Import dữ liệu bán hàng (`/api/imports/sales/preview` & `/confirm`)
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
 | :--- | :--- | :--- | :--- |
 | **TC-07.1** | Preview & Confirm file bán hàng hợp lệ | Tải `test_ban_hang.csv` ở trang **Import bán hàng** → Preview → Xác nhận. | Preview trả `can_confirm = true`. Confirm trả `200`: lưu các dòng vào `sales_records` (kèm `unit_price`, `unit_cost` từ bảng `products` nếu cần) và ghi lịch sử `import_type = 'SALES'` vào `data_imports`. |
-| **TC-07.2** | File bán hàng có dòng lỗi (All-or-Nothing) | Tải file bán hàng có mã SP sai, ngày sai định dạng hoặc số lượng ≤ 0. | Preview trả `can_confirm = false`, liệt kê từng dòng lỗi + lý do, khóa nút Xác nhận, không ghi vào `sales_records`. |
+| **TC-07.2** | File bán hàng có cả dòng hợp lệ và lỗi | Tải file bán hàng có mã SP sai, ngày sai định dạng hoặc số lượng ≤ 0 cùng các dòng hợp lệ. | Preview liệt kê từng dòng lỗi + lý do; nếu còn dòng hợp lệ, confirm chỉ lưu dòng hợp lệ và ghi `PARTIAL_SUCCESS` cùng `import_errors`. Nếu 0 dòng hợp lệ, không ghi vào `sales_records` và khóa xác nhận. |
+| **TC-IMPORT-SALES-09** | Chặn import lại file bán hàng đã lưu | Tải lại đúng file đã import thành công cho cùng chi nhánh; thử xác nhận lại từ một preview còn hiệu lực. | Preview/confirm trả thông báo `File đã được import`, không cho xác nhận và `sales_records` không đổi. File hash của import `FAILED`, loại khác hoặc chi nhánh khác không chặn lần thử. |
 
 ### UC-04 & UC-08: Lịch sử Import Nhập hàng & Bán hàng (`GET /api/imports/history`)
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
@@ -161,11 +164,11 @@ npm run build
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
 | :--- | :--- | :--- | :--- |
 | **TC-19.1** | So sánh từ 2 chi nhánh trở lên | Vào **So sánh chi nhánh**, tích chọn ≥ 2 chi nhánh, chọn khoảng ngày → bấm **So sánh chi nhánh**. | Hiển thị KPI tổng nhóm, biểu đồ cột đối chiếu Doanh thu & Lợi nhuận, bảng số liệu (đánh dấu rõ chi nhánh "Chưa có dữ liệu" nếu không có giao dịch) và khối tóm tắt nhận định từ số liệu thực. |
-| **TC-19.2** | Chọn ít hơn 2 chi nhánh | Bỏ tích chỉ còn 0 hoặc 1 chi nhánh → bấm **So sánh chi nhánh**. | Hiển thị thông báo lỗi `"Vui lòng chọn ít nhất hai chi nhánh"`, không gọi API. |
+| **TC-19.2** | Chọn 0 hoặc 1 chi nhánh | Bỏ tích tất cả hoặc chỉ chọn một chi nhánh → bấm **So sánh chi nhánh**. | 0 chi nhánh hiển thị `"Vui lòng chọn ít nhất một chi nhánh để so sánh"`; 1 chi nhánh vẫn xem được, tỷ trọng là 100% nếu có doanh thu. |
 
 ### UC-21: So sánh Hai Giai đoạn (`POST /api/analytics/compare-periods`)
 | ID | Trường hợp kiểm thử | Thao tác | Kết quả mong đợi |
 | :--- | :--- | :--- | :--- |
 | **TC-21.1** | Đối chiếu Giai đoạn A và Giai đoạn B | Vào **So sánh hai giai đoạn**, chọn phạm vi (Toàn chuỗi hoặc 1 chi nhánh), nhập 2 khoảng ngày khác nhau → bấm **So sánh**. | Hiển thị 3 thẻ KPI tăng trưởng, bảng đối chiếu chênh lệch tuyệt đối `(B - A)` và phần trăm `(%)`, cùng biểu đồ cột so sánh Doanh thu & Lợi nhuận gộp. |
-| **TC-21.2** | Giai đoạn không hợp lệ hoặc trùng nhau | Nhập Giai đoạn A trùng hệt Giai đoạn B, hoặc `Từ ngày > Đến ngày`. | Hiển thị thông báo lỗi `"Giai đoạn so sánh không hợp lệ"`. |
+| **TC-21.2** | Giai đoạn không hợp lệ hoặc trùng nhau | Chọn hai kỳ trùng nhau hoặc nhập `Từ ngày > Đến ngày`. | Hai kỳ trùng nhau được so sánh bình thường, chênh lệch bằng 0; ngày sai hoặc bỏ trống bị báo lỗi `"Giai đoạn so sánh không hợp lệ"`. |
 

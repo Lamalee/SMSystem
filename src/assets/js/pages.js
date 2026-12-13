@@ -66,6 +66,12 @@
       subtitle: 'Chi tiết lô hàng hiện có',
       bodyHtml: '<div class="skeleton-block">Đang tải thông tin tồn kho theo lô...</div>'
     });
+    var productSearchTimer;
+    document.getElementById('pr-search').addEventListener('input', function () {
+    clearTimeout(productSearchTimer);
+    state.pageProd = 1;
+    productSearchTimer = setTimeout(fetchAndDraw, 250);
+    });
 
     try {
       var qs = branchIdOrNull ? ('?branch_id=' + Number(branchIdOrNull)) : '';
@@ -257,7 +263,7 @@
   function renderDashboardPage(ctx, mode) {
     var isChain = mode === 'chain';
     var today = getTodayIso();
-    var defaultFrom = shiftIsoDate(today, -29);
+    var defaultFrom = today.slice(0, 7) + '-01';
     var defaultTo = today;
     var metaState = { loaded: false, branches: [], categories: [], products: [] };
     var dashState = { activeTab: 'OVERVIEW', salesGran: 'DAY', cache: null };
@@ -269,8 +275,9 @@
       '<p>Tổng hợp số liệu bán hàng và tồn kho theo lô (tính đến ' + App.formatDate(today) + ').</p>' +
       '</div>' +
       '<div class="segmented" id="dash-quick-range">' +
+      '<button type="button" data-range="MONTH" class="active">Tháng này</button>' +
       '<button type="button" data-days="7">7 ngày</button>' +
-      '<button type="button" data-days="30" class="active">30 ngày</button>' +
+      '<button type="button" data-days="30">30 ngày</button>' +
       '<button type="button" data-days="90">90 ngày</button>' +
       '</div>' +
       '</div>' +
@@ -283,6 +290,7 @@
       '<div class="form-group"><label class="form-label" for="dash-cat">Nhóm hàng</label><select class="form-control" id="dash-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
       '<div class="form-group"><label class="form-label" for="dash-prod">Sản phẩm</label><select class="form-control" id="dash-prod"><option value="">Tất cả sản phẩm</option></select></div>' +
       '<button type="button" class="btn btn-primary" id="dash-apply-btn">Áp dụng bộ lọc</button>' +
+      '<button type="button" class="btn btn-secondary" id="dash-reset-btn">Đặt lại</button>' +
       '</div>' +
       '<div class="tabs-bar" id="dash-tabs-bar" style="margin-bottom:16px;">' +
       '<button type="button" class="tab-btn active" data-dash-tab="OVERVIEW">Tổng quan</button>' +
@@ -303,6 +311,7 @@
       App.destroyChart('dash-branch-chart');
       App.destroyChart('dash-sales-trend-chart');
       App.destroyChart('dash-finance-chart');
+      App.destroyChart('dash-forecast-chart');
     }
 
     function populateProductDropdown(categoryId) {
@@ -351,10 +360,12 @@
       btn.addEventListener('click', function () {
         document.querySelectorAll('#dash-quick-range button').forEach(function (b) { b.classList.remove('active'); });
         btn.classList.add('active');
-        var days = Number(btn.getAttribute('data-days'));
         var nowIso = getTodayIso();
         toEl.value = nowIso;
-        fromEl.value = shiftIsoDate(nowIso, -(days - 1));
+        var range = btn.getAttribute('data-range');
+        fromEl.value = range === 'MONTH'
+          ? nowIso.slice(0, 7) + '-01'
+          : shiftIsoDate(nowIso, -(Number(btn.getAttribute('data-days')) - 1));
         updateDashboard();
       });
     });
@@ -369,6 +380,23 @@
     });
 
     document.getElementById('dash-apply-btn').addEventListener('click', updateDashboard);
+    document.getElementById('dash-reset-btn').addEventListener('click', function () {
+    if (branchEl) branchEl.value = '';
+    fromEl.value = today.slice(0, 7) + '-01';
+    toEl.value = today;
+    catEl.value = '';
+    populateProductDropdown(null);
+    prodEl.value = '';
+    dashState.salesGran = 'DAY';
+    dashState.activeTab = 'OVERVIEW';
+    document.querySelectorAll('#dash-quick-range button').forEach(function (button) {
+      button.classList.toggle('active', button.getAttribute('data-range') === 'MONTH');
+    });
+    document.querySelectorAll('#dash-tabs-bar [data-dash-tab]').forEach(function (button) {
+      button.classList.toggle('active', button.getAttribute('data-dash-tab') === 'OVERVIEW');
+    });
+    updateDashboard();
+    });
 
     function formatDeltaHtml(curr, prev, invertColor) {
       if (!prev || prev <= 0) {
@@ -424,6 +452,12 @@
         } else if (gran === 'MONTH') {
           key = iso.slice(0, 7);
           label = iso.slice(5, 7) + '/' + iso.slice(0, 4);
+        } else if (gran === 'QUARTER') {
+          key = iso.slice(0, 4) + '-Q' + (Math.floor((Number(iso.slice(5, 7)) - 1) / 3) + 1);
+          label = key;
+        } else if (gran === 'YEAR') {
+          key = iso.slice(0, 4);
+          label = key;
         }
         if (!map[key]) map[key] = { key: key, label: label, revenue: 0, cost: 0, profit: 0, quantity: 0 };
         map[key].revenue += Number(d.daily_revenue || 0);
@@ -458,7 +492,9 @@
       // TAB 1: TỔNG QUAN (Gộp KPI, Xu hướng Bán hàng, Tồn kho & Cảnh báo)
       // -------------------------------------------------------------------
       if (tab === 'OVERVIEW') {
-        var grouped = groupDailyTrends(c.dailyTrends, dashState.salesGran);
+        var grouped = c.groupedTrends.length
+          ? c.groupedTrends
+          : groupDailyTrends(c.dailyTrends, dashState.salesGran);
         var riskValue = c.nearExpiryList.reduce(function (s, x) { return s + Number(x.at_risk_value || 0); }, 0);
         var branchAlertCardHtml = '';
         if (isChain) {
@@ -509,6 +545,17 @@
             '</div>' +
             '</div>';
         }
+        var forecastRows = c.forecastDetails || [];
+        var forecastCardHtml = isChain
+          ? '<div class="card mt-16">' +
+            '<div class="card-header"><div><h3 class="card-title">Sản lượng thực tế và dự báo</h3><div class="card-subtitle">' +
+            (c.forecast ? 'Dự báo #' + c.forecast.id + ' · ' + App.escapeHtml(c.forecast.granularity) + ' · ' + App.formatDate(c.forecast.from) + ' – ' + App.formatDate(c.forecast.to) : 'Dữ liệu lấy từ dự báo đã lưu') +
+            '</div></div></div>' +
+            (forecastRows.length > 0
+              ? '<div class="chart-box"><canvas id="dash-forecast-chart"></canvas></div>'
+              : App.renderEmptyState('Chưa có dữ liệu dự báo')) +
+            '</div>'
+          : '';
 
         bodySlot.innerHTML =
           '<div class="kpi-strip">' +
@@ -517,6 +564,7 @@
           '<div class="kpi-strip-item"><div class="kpi-label">Sản lượng bán</div><div class="kpi-value">' + App.formatNumber(kpi.total_quantity) + '</div>' + formatDeltaHtml(kpi.total_quantity, prevKpi.total_quantity) + '</div>' +
           '<div class="kpi-strip-item"><div class="kpi-label">Giá trị tồn kho hiện tại</div><div class="kpi-value">' + App.formatVND(c.totalStockValue) + '</div><div class="kpi-delta neutral">' + App.formatNumber(c.totalStock) + ' đơn vị lưu kho</div></div>' +
           '<div class="kpi-strip-item"><div class="kpi-label">Cảnh báo tồn kho</div><div class="kpi-value ' + (c.totalAlerts > 0 ? 'text-danger' : '') + '">' + c.totalAlerts + '</div><div class="kpi-delta ' + (c.totalAlerts > 0 ? 'down' : 'up') + '">Tồn thấp: ' + c.lowStockList.length + ' · Cận hạn: ' + c.nearExpiryList.length + '</div></div>' +
+          (isChain ? '<div class="kpi-strip-item"><div class="kpi-label">Số chi nhánh hoạt động</div><div class="kpi-value">' + c.totalBranches + '</div><div class="kpi-delta neutral">Phạm vi hệ thống</div></div>' : '') +
           '</div>' +
           (hasSales
             ? '<div class="grid-chart-main">' +
@@ -527,6 +575,8 @@
             '<button type="button" data-gran="DAY"' + (dashState.salesGran === 'DAY' ? ' class="active"' : '') + '>Ngày</button>' +
             '<button type="button" data-gran="WEEK"' + (dashState.salesGran === 'WEEK' ? ' class="active"' : '') + '>Tuần</button>' +
             '<button type="button" data-gran="MONTH"' + (dashState.salesGran === 'MONTH' ? ' class="active"' : '') + '>Tháng</button>' +
+            '<button type="button" data-gran="QUARTER"' + (dashState.salesGran === 'QUARTER' ? ' class="active"' : '') + '>Quý</button>' +
+            '<button type="button" data-gran="YEAR"' + (dashState.salesGran === 'YEAR' ? ' class="active"' : '') + '>Năm</button>' +
             '</div>' +
             '</div>' +
             '<div class="chart-box"><canvas id="dash-daily-chart"></canvas></div>' +
@@ -538,6 +588,7 @@
             '</div>'
             : '<div class="card mb-20">' + App.renderEmptyState('Chưa có dữ liệu bán hàng trong khoảng thời gian đã chọn', 'Hãy nhập dữ liệu bán hàng hoặc mở rộng khoảng thời gian lọc để xem biểu đồ doanh thu.') + '</div>') +
           branchAlertCardHtml +
+          forecastCardHtml +
           '<div class="grid-2 mt-16">' +
           '<div class="card">' +
           '<div class="card-header"><h3 class="card-title">Top 5 sản phẩm bán chạy</h3><span class="card-subtitle">Bấm dòng để xem lô tồn kho</span></div>' +
@@ -582,7 +633,7 @@
         document.querySelectorAll('#dash-sales-gran button').forEach(function (btn) {
           btn.addEventListener('click', function () {
             dashState.salesGran = btn.getAttribute('data-gran');
-            renderActiveTab();
+            updateDashboard();
           });
         });
         bindProductDrawerRows(branchId);
@@ -678,6 +729,42 @@
               }
             };
           });
+
+          if (forecastRows.length > 0) {
+            App.renderChart('dash-forecast-chart', function (colors) {
+              return {
+                type: 'line',
+                data: {
+                  labels: forecastRows.map(function (row) { return row.label || row.period_date; }),
+                  datasets: [
+                    {
+                      label: 'Sản lượng thực tế',
+                      data: forecastRows.map(function (row) { return row.actual_qty; }),
+                      borderColor: colors.palette[0],
+                      backgroundColor: colors.palette[0],
+                      spanGaps: false,
+                      tension: 0.2
+                    },
+                    {
+                      label: 'Sản lượng dự báo',
+                      data: forecastRows.map(function (row) { return Number(row.predicted_qty || 0); }),
+                      borderColor: colors.palette[2],
+                      backgroundColor: colors.palette[2],
+                      borderDash: [5, 4],
+                      tension: 0.2
+                    }
+                  ]
+                },
+                options: {
+                  plugins: { legend: { labels: { color: colors.text } } },
+                  scales: {
+                    x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+                    y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+                  }
+                }
+              };
+            });
+          }
         }
         return;
       }
@@ -765,6 +852,7 @@
 
       try {
         var params = new URLSearchParams({ from: fromDate, to: toDate });
+        params.set('granularity', dashState.salesGran);
         if (branchId && isChain) params.set('branch_id', String(branchId));
         if (categoryId) params.set('category_id', String(categoryId));
         if (productId) params.set('product_id', String(productId));
@@ -772,12 +860,14 @@
         var revEndpoint = isChain ? ('/analytics/chain/revenue?' + params.toString()) : ('/analytics/branch/revenue?' + params.toString());
         var alertEndpoint = isChain ? '/inventory/chain/alerts' : '/inventory/branch/alerts';
 
-        var results = await Promise.all([
-          apiJson(revEndpoint),
-          apiJson(alertEndpoint)
-        ]);
+        var requests = [apiJson(revEndpoint), apiJson(alertEndpoint)];
+        if (isChain) {
+          requests.push(apiJson('/analytics/chain/dashboard?' + params.toString()));
+        }
+        var results = await Promise.all(requests);
         var revData = results[0] || {};
         var alertData = results[1] || {};
+        var executiveData = isChain ? (results[2] || {}) : {};
 
         syncFilterMeta(revData.meta);
 
@@ -813,12 +903,16 @@
           totalStockValue: Number(revData.total_stock_value || 0),
           managedProductsCount: Number(revData.managed_products_count || 0),
           dailyTrends: dailyTrends,
+          groupedTrends: revData.grouped_trends || [],
           catBreakdown: revData.category_breakdown || [],
           topFast: (revData.top_products || []).slice(0, 5),
           topSlow: (revData.slow_products || []).slice(0, 5),
           overstockProducts: revData.overstock_products || [],
           branchContribs: revData.branch_contributions || [],
           alertData: alertData,
+          forecast: executiveData.forecast || null,
+          forecastDetails: executiveData.forecast_details || [],
+          totalBranches: Number((executiveData.executive_kpi || {}).total_branches || metaState.branches.length),
           allLowStock: allLowStock,
           allNearExpiry: allNearExpiry,
           lowStockList: scopedLow,
@@ -862,6 +956,7 @@
       '</div>' +
       '</div>' +
       '<div class="kpi-grid" id="alerts-kpi-grid"></div>' +
+      (isChain ? '<div id="alerts-branch-summary"></div>' : '') +
       '<div class="filter-bar">' +
       '<div class="form-group grow"><label class="form-label" for="alert-search">Tìm kiếm</label><input type="text" class="form-control" id="alert-search" placeholder="Mã SP, tên sản phẩm hoặc mã lô..."></div>' +
       (isChain
@@ -978,6 +1073,25 @@
         '<div class="kpi-strip-item"><div class="kpi-label">Lô cận hạn &amp; hết hạn</div><div class="kpi-value">' + scopedExp.length + '</div><div class="kpi-delta neutral">Giá trị rủi ro: ' + App.formatVND(riskVal) + '</div></div>' +
         '<div class="kpi-strip-item"><div class="kpi-label">Khẩn cấp / Quá hạn (&le; 7d)</div><div class="kpi-value ' + (urgentExpiryCount > 0 ? 'text-danger' : '') + '">' + urgentExpiryCount + '</div><div class="kpi-delta ' + (urgentExpiryCount > 0 ? 'down' : 'up') + '">Ưu tiên xử lý ngay</div></div>' +
         '</div>';
+
+      if (isChain) {
+        var branchRows = bId
+          ? state.branches.filter(function (branch) { return Number(branch.branch_id) === bId; })
+          : state.branches;
+        document.getElementById('alerts-branch-summary').innerHTML =
+          '<div class="card mb-20">' +
+          '<div class="card-header"><h3 class="card-title">Cảnh báo theo chi nhánh</h3><span class="card-subtitle">Cùng ngưỡng tính với cảnh báo tồn kho chi nhánh</span></div>' +
+          (branchRows.length > 0
+            ? '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chi nhánh</th><th class="text-right">Tồn thấp</th><th class="text-right">Sắp hết hạn</th></tr></thead><tbody>' +
+              branchRows.map(function (branch) {
+                return '<tr><td class="fw-600">' + App.escapeHtml(branch.branch_name) + '</td>' +
+                  '<td class="text-right num">' + Number(branch.low_stock_count || 0) + '</td>' +
+                  '<td class="text-right num">' + Number(branch.expiring_count || 0) + '</td></tr>';
+              }).join('') +
+              '</tbody></table></div>'
+            : App.renderEmptyState('Chưa có chi nhánh hoạt động')) +
+          '</div>';
+      }
 
       var lowList = scopedLow.filter(function (item) {
         if (sev === 'CRITICAL' && item.current_stock > item.min_stock * 0.5) return false;
@@ -1169,6 +1283,7 @@
       viewMode: isChain ? 'AGGREGATE' : 'SINGLE',
       page: 1,
       items: [],
+      hasInventory: true,
       branches: [],
       categories: [],
       selectedBranchId: isChain ? null : ctx.user.branch_id
@@ -1257,6 +1372,10 @@
       });
 
       var bodyEl = document.getElementById('inv-body');
+      if (!state.hasInventory) {
+        bodyEl.innerHTML = App.renderEmptyState('Chưa có dữ liệu tồn kho');
+        return;
+      }
       if (items.length === 0) {
         bodyEl.innerHTML = App.renderEmptyState('Không có dữ liệu tồn kho phù hợp bộ lọc', 'Thử thay đổi từ khóa tìm kiếm hoặc thực hiện Import nhập hàng.');
         return;
@@ -1348,6 +1467,7 @@
 
         if (isAggregate) {
           state.items = json.data || [];
+          state.hasInventory = json.has_inventory !== false;
           state.branches = json.branches || [];
           if (branchEl && state.branches.length > 0 && branchEl.options.length === 0) {
             branchEl.innerHTML = state.branches.map(function (b) {
@@ -1357,6 +1477,7 @@
           }
         } else {
           state.items = json.products || [];
+          state.hasInventory = json.has_inventory !== false;
         }
 
         if (json.categories && json.categories.length > 0 && catEl.options.length <= 1) {
@@ -1376,7 +1497,7 @@
   }
 
   // =========================================================================
-  // 4. IMPORT DỮ LIỆU (5-Step Stepper + All-or-Nothing + Kết nối API Laravel thật)
+  // 4. IMPORT DỮ LIỆU (5-Step Stepper + row validation + Kết nối API Laravel thật)
   // =========================================================================
   function renderImportPage(ctx, importType) {
     var isStorage = importType === 'STORAGE';
@@ -1419,7 +1540,7 @@
     function downloadSampleCsv() {
       var csvContent = isStorage
         ? 'product_code,batch_code,import_date,expiry_date,qty_remaining\nSP001,LOT_MAU_01,' + todayStr + ',2027-06-30,50\nSP002,LOT_MAU_02,' + todayStr + ',2027-03-15,30\n'
-        : 'product_code,sale_date,quantity,unit_price,unit_cost\nSP001,' + todayStr + ',10,15000,11000\nSP002,' + todayStr + ',5,22000,17000\n';
+        : 'product_code,sale_date,quantity,unit_price,unit_cost,transaction_id\nSP001,' + todayStr + ',10,15000,11000,ORDER-001\nSP002,' + todayStr + ',5,22000,17000,ORDER-001\n';
       var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -1437,15 +1558,16 @@
       if (state.step === 1) {
         stageHtml =
           '<div class="card">' +
-          '<div class="card-header"><h3 class="card-title">Bước 1: Chọn tệp CSV dữ liệu và ngày chốt</h3></div>' +
+          '<div class="card-header"><h3 class="card-title">Bước 1: Chọn tệp CSV hoặc Excel dữ liệu và ngày chốt</h3></div>' +
           '<div class="alert-banner info mb-16">' +
-          '<div><strong>Các cột bắt buộc trong file CSV ' + importType + ':</strong> <span class="num">' + requiredCols.join(', ') + '</span></div>' +
-          '</div>' +
+          '<div><strong>Các cột bắt buộc trong file ' + importType + ':</strong> <span class="num">' + requiredCols.join(', ') + '</span>' +
+          (!isStorage ? '<br><span>Có thể thêm cột <code>transaction_id</code> ở cuối để đếm số đơn; các dòng cùng đơn dùng chung mã. File 5 cột cũ vẫn được hỗ trợ.</span>' : '') +
+          '</div></div>' +
           '<div class="filter-bar" style="padding:0;border:none;margin-bottom:12px;">' +
           '<div class="form-group"><label class="form-label" for="imp-as-of">Ngày chốt dữ liệu</label><input type="date" id="imp-as-of" class="form-control" value="' + App.escapeHtml(state.asOfDate) + '"></div>' +
-          '<div class="form-group grow"><label class="form-label" for="imp-file-input">Chọn file CSV (.csv)</label><input type="file" id="imp-file-input" accept=".csv,.txt" class="form-control" style="padding-top:6px;"></div>' +
+          '<div class="form-group grow"><label class="form-label" for="imp-file-input">Chọn file CSV hoặc Excel</label><input type="file" id="imp-file-input" accept=".csv,.txt,.xlsx,.xls" class="form-control" style="padding-top:6px;"></div>' +
           '<button type="button" class="btn btn-primary" id="imp-check-btn">Tải lên và kiểm tra</button>' +
-          '<button type="button" class="btn btn-secondary" id="imp-sample-btn">Tải file CSV mẫu</button>' +
+          '<button type="button" class="btn btn-secondary" id="imp-sample-btn">Tải file mẫu CSV</button>' +
           '</div>' +
           '<div id="imp-error-slot">' + (state.step1Error ? App.renderAlertBanner('error', state.step1Error) : '') + '</div>' +
           '</div>';
@@ -1456,12 +1578,31 @@
           '</div>';
       } else if (state.step === 4 && state.validationResult) {
         var res = state.validationResult;
-        var hasErrors = !res.can_confirm;
-        var status = hasErrors ? 'Không đạt (Có lỗi — Không thể import)' : 'Hợp lệ 100% (Sẵn sàng lưu)';
+        var canConfirm = res.can_confirm;
+        var hasInvalidRows = res.invalid_rows_count > 0;
+        var hasNoNewRows = res.valid_rows_count === 0;
+        var partialImport = canConfirm && hasInvalidRows;
+        var hasDuplicates = isStorage && res.duplicate_rows > 0;
+        var status = !canConfirm
+          ? (hasInvalidRows ? 'Không có dòng hợp lệ — Không thể import' : 'Không có dòng mới để import')
+          : (partialImport
+            ? (hasDuplicates ? '1 phần — đã loại dòng lỗi và dòng trùng' : '1 phần — các dòng lỗi sẽ bị bỏ qua')
+            : (hasDuplicates ? 'Đã loại dòng trùng — sẵn sàng xác nhận' : 'Hợp lệ 100% (Sẵn sàng lưu)'));
+        var duplicateNotice = hasDuplicates
+          ? (hasNoNewRows
+            ? 'Đã loại bỏ ' + res.duplicate_rows + ' dòng trùng khỏi lô import.'
+            : (res.valid_rows_count > 0
+              ? 'Đã bỏ qua ' + res.duplicate_rows + ' dòng trùng; chỉ các lô mới sẽ được lưu khi xác nhận.'
+              : 'Không có lô mới để lưu; đã bỏ qua ' + res.duplicate_rows + ' dòng trùng.'))
+          : '';
 
-        var bannerHtml = hasErrors
-          ? App.renderAlertBanner('error', 'Tệp có ' + res.error_rows.length + ' lỗi dữ liệu. Hệ thống không cho phép import một phần — vui lòng sửa lỗi trong file CSV rồi bấm "Chọn lại tệp".')
-          : App.renderAlertBanner('success', 'Tất cả ' + res.valid_rows_count + ' dòng đều hợp lệ! Bấm "Xác nhận import" để lưu vào hệ thống.');
+        var bannerHtml = !canConfirm
+          ? App.renderAlertBanner(hasInvalidRows ? 'error' : 'warning', hasInvalidRows
+            ? 'Tệp không có dòng hợp lệ để import. Hãy sửa dữ liệu rồi chọn lại tệp.'
+            : (duplicateNotice || 'Không có dòng dữ liệu mới để import.'))
+          : (partialImport
+            ? App.renderAlertBanner('warning', 'Có ' + res.invalid_rows_count + ' dòng lỗi sẽ bị bỏ qua. Có thể xác nhận để chỉ lưu ' + res.valid_rows_count + ' dòng hợp lệ.' + (duplicateNotice ? ' ' + duplicateNotice : ''))
+            : App.renderAlertBanner('success', duplicateNotice || ('Tất cả ' + res.valid_rows_count + ' dòng đều hợp lệ! Bấm "Xác nhận import" để lưu vào hệ thống.')));
 
         var tabBar =
           '<div class="tabs-bar">' +
@@ -1478,7 +1619,7 @@
             state.pageValid = pagedValid.page;
             var previewHead = isStorage
               ? '<tr><th>Mã SP</th><th>Tên sản phẩm</th><th>Mã lô</th><th>Ngày nhập</th><th>Hạn sử dụng</th><th class="text-right">SL tồn kho</th></tr>'
-              : '<tr><th>Mã SP</th><th>Tên sản phẩm</th><th>Ngày bán</th><th class="text-right">Số lượng</th><th class="text-right">Đơn giá bán</th><th class="text-right">Giá vốn</th></tr>';
+              : '<tr><th>Mã SP</th><th>Tên sản phẩm</th><th>Ngày bán</th><th class="text-right">Số lượng</th><th class="text-right">Đơn giá bán</th><th class="text-right">Giá vốn</th>' + (res.has_transaction_id ? '<th>Mã đơn</th>' : '') + '</tr>';
 
             tabBody =
               '<div class="table-responsive"><table class="data-table"><thead>' + previewHead + '</thead><tbody>' +
@@ -1486,7 +1627,7 @@
                 if (isStorage) {
                   return '<tr><td class="num">' + App.escapeHtml(r.product_code) + '</td><td class="fw-600">' + App.escapeHtml(r.product_name) + '</td><td class="num">' + App.escapeHtml(r.batch_code) + '</td><td class="num">' + App.formatDate(r.import_date) + '</td><td class="num">' + (r.expiry_date ? App.formatDate(r.expiry_date) : '—') + '</td><td class="text-right num fw-600">' + App.formatNumber(r.qty_remaining) + '</td></tr>';
                 }
-                return '<tr><td class="num">' + App.escapeHtml(r.product_code) + '</td><td class="fw-600">' + App.escapeHtml(r.product_name) + '</td><td class="num">' + App.formatDate(r.sale_date) + '</td><td class="text-right num">' + App.formatNumber(r.quantity) + '</td><td class="text-right num">' + App.formatVND(r.unit_price) + '</td><td class="text-right num">' + App.formatVND(r.unit_cost) + '</td></tr>';
+                return '<tr><td class="num">' + App.escapeHtml(r.product_code) + '</td><td class="fw-600">' + App.escapeHtml(r.product_name) + '</td><td class="num">' + App.formatDate(r.sale_date) + '</td><td class="text-right num">' + App.formatNumber(r.quantity) + '</td><td class="text-right num">' + App.formatVND(r.unit_price) + '</td><td class="text-right num">' + App.formatVND(r.unit_cost) + '</td>' + (res.has_transaction_id ? '<td class="num">' + App.escapeHtml(r.transaction_id || '—') + '</td>' : '') + '</tr>';
               }).join('') +
               '</tbody></table></div>' +
               App.renderPagination(pagedValid, 'imp-valid');
@@ -1519,9 +1660,9 @@
           '<div class="card-header">' +
           '<div><h3 class="card-title">Kết quả kiểm tra tệp ' + App.escapeHtml(res.file_name) + '</h3><div class="card-subtitle">Ngày chốt: ' + App.formatDate(state.asOfDate) + ' · ' + status + '</div></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn ' + (hasErrors ? 'btn-primary' : 'btn-secondary') + '" id="imp-back-btn">Chọn lại tệp</button>' +
+          '<button type="button" class="btn ' + (!canConfirm ? 'btn-primary' : 'btn-secondary') + '" id="imp-back-btn">Chọn lại tệp</button>' +
           '<button type="button" class="btn btn-secondary" id="imp-cancel-btn">Hủy</button>' +
-          '<button type="button" class="btn btn-primary" id="imp-confirm-btn"' + (hasErrors ? ' disabled title="Vui lòng sửa hết lỗi trước khi xác nhận"' : '') + '>Xác nhận import</button>' +
+          '<button type="button" class="btn btn-primary" id="imp-confirm-btn"' + (!canConfirm ? ' disabled title="Không có dòng hợp lệ mới để xác nhận"' : '') + '>Xác nhận import</button>' +
           '</div>' +
           '</div>' +
           tabBar +
@@ -1540,10 +1681,10 @@
           '<div><div class="kv-item-label">Loại dữ liệu</div><div class="kv-item-value">' + App.escapeHtml(rec.import_type) + '</div></div>' +
           '<div><div class="kv-item-label">Ngày chốt</div><div class="kv-item-value num">' + App.formatDate(rec.as_of_date) + '</div></div>' +
           '<div><div class="kv-item-label">Số dòng đã lưu</div><div class="kv-item-value num text-success">' + rec.valid_rows + ' / ' + rec.total_rows + '</div></div>' +
-          '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value"><span class="status-tag status-success">Thành công</span></div></div>' +
+          '<div><div class="kv-item-label">Trạng thái</div><div class="kv-item-value"><span class="status-tag ' + (rec.status === 'PARTIAL_SUCCESS' ? 'status-warning' : 'status-success') + '">' + App.escapeHtml(mapStatusLabel(rec.status)) + '</span></div></div>' +
           '</div>' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
-          '<a href="import-history.html" class="btn btn-primary">Xem lịch sử import</a>' +
+          '<a href="import-history.html?type=' + (isStorage ? 'STORAGE' : 'SALES') + '" class="btn btn-primary">Xem lịch sử import</a>' +
           '<button type="button" class="btn btn-secondary" id="imp-reset-btn">Import tệp khác</button>' +
           '</div>' +
           '</div>';
@@ -1554,9 +1695,9 @@
         '<div class="page-intro">' +
         '<div>' +
         '<h2>' + (isStorage ? 'Import dữ liệu nhập hàng (STORAGE)' : 'Import dữ liệu bán hàng (SALES)') + '</h2>' +
-        '<p>Áp dụng cho ' + App.escapeHtml(branchDisplay) + '. Tệp phải đạt 100% hợp lệ trước khi lưu vào hệ thống.</p>' +
+        '<p>Áp dụng cho ' + App.escapeHtml(branchDisplay) + '. Các dòng lỗi sẽ được bỏ qua; cần ít nhất một dòng hợp lệ để xác nhận.</p>' +
         '</div>' +
-        '<a href="import-history.html" class="btn btn-secondary">Lịch sử import</a>' +
+        '<a href="import-history.html?type=' + (isStorage ? 'STORAGE' : 'SALES') + '" class="btn btn-secondary">Lịch sử import</a>' +
         '</div>' +
         renderStepperHtml(state.step) +
         stageHtml;
@@ -1587,12 +1728,12 @@
           errSlot.innerHTML = '';
 
           if (!state.selectedFile) {
-            errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn tệp CSV trước khi kiểm tra.');
+            errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn tệp CSV hoặc Excel trước khi kiểm tra.');
             return;
           }
           var lower = state.selectedFile.name.toLowerCase();
-          if (!lower.endsWith('.csv') && !lower.endsWith('.txt')) {
-            errSlot.innerHTML = App.renderAlertBanner('error', 'Hệ thống hiện hỗ trợ định dạng tệp CSV (.csv).');
+          if (!lower.endsWith('.csv') && !lower.endsWith('.txt') && !lower.endsWith('.xlsx') && !lower.endsWith('.xls')) {
+            errSlot.innerHTML = App.renderAlertBanner('error', 'Hệ thống hỗ trợ định dạng CSV (.csv), Excel (.xlsx, .xls).');
             return;
           }
 
@@ -1635,6 +1776,7 @@
               file_name: json.file_name,
               temp_path: json.temp_path,
               file_hash: json.file_hash,
+              has_transaction_id: !!json.has_transaction_id,
               as_of_date: json.as_of_date || state.asOfDate,
               can_confirm: !!json.can_confirm,
               message: json.message,
@@ -1756,7 +1898,7 @@
 
     function mapStatusLabel(st) {
       if (st === 'SUCCESS' || st === 'Thành công') return 'Thành công';
-      if (st === 'PARTIAL_SUCCESS' || st === 'Một phần') return 'Một phần';
+      if (st === 'PARTIAL_SUCCESS' || st === 'Một phần' || st === '1 phần') return '1 phần';
       return 'Thất bại';
     }
 
@@ -1778,7 +1920,7 @@
       '<select class="form-control" id="hist-type"><option value="">Tất cả</option><option value="STORAGE">STORAGE (Nhập hàng)</option><option value="SALES">SALES (Bán hàng)</option></select>' +
       '</div>' +
       '<div class="form-group"><label class="form-label" for="hist-status">Trạng thái</label>' +
-      '<select class="form-control" id="hist-status"><option value="">Tất cả</option><option value="Thành công">Thành công</option><option value="Thất bại">Thất bại</option></select>' +
+      '<select class="form-control" id="hist-status"><option value="">Tất cả</option><option value="SUCCESS">Thành công</option><option value="PARTIAL_SUCCESS">1 phần</option><option value="FAILED">Thất bại</option></select>' +
       '</div>' +
       '<div class="form-group"><label class="form-label" for="hist-from">Từ ngày chốt</label><input type="date" class="form-control" id="hist-from" value=""></div>' +
       '<div class="form-group"><label class="form-label" for="hist-to">Đến ngày chốt</label><input type="date" class="form-control" id="hist-to" value=""></div>' +
@@ -1789,14 +1931,19 @@
 
     document.getElementById('hist-apply-btn').addEventListener('click', function () { state.page = 1; drawHistory(); });
     document.getElementById('hist-search').addEventListener('input', function () { state.page = 1; drawHistory(); });
-    document.getElementById('hist-type').addEventListener('change', function () { state.page = 1; drawHistory(); });
-    document.getElementById('hist-status').addEventListener('change', function () { state.page = 1; drawHistory(); });
+    var initialType = new URLSearchParams(window.location.search).get('type');
+    if (initialType === 'STORAGE' || initialType === 'SALES') {
+      document.getElementById('hist-type').value = initialType;
+    }
+
+    document.getElementById('hist-type').addEventListener('change', function () { state.page = 1; loadHistory(); });
+    document.getElementById('hist-status').addEventListener('change', function () { state.page = 1; loadHistory(); });
 
     function openImportDetailDrawer(imp) {
       var uploaderName = (imp.user && imp.user.full_name) ? imp.user.full_name : 'Chủ chi nhánh';
       var errs = imp.errors || [];
       var stLabel = mapStatusLabel(imp.status);
-      var sCls = stLabel === 'Thành công' ? 'status-success' : (stLabel === 'Một phần' ? 'status-warning' : 'status-danger');
+      var sCls = stLabel === 'Thành công' ? 'status-success' : (stLabel === '1 phần' ? 'status-warning' : 'status-danger');
 
       var errSection = Number(imp.error_rows || 0) === 0
         ? App.renderAlertBanner('success', 'Lượt import này không ghi nhận lỗi dữ liệu.')
@@ -1842,10 +1989,9 @@
       var statusVal = document.getElementById('hist-status').value;
 
       var list = state.items.filter(function (imp) {
-        var stLabel = mapStatusLabel(imp.status);
         var asOf = imp.as_of_date ? String(imp.as_of_date).slice(0, 10) : '';
         if (typeVal && imp.import_type !== typeVal) return false;
-        if (statusVal && stLabel !== statusVal) return false;
+        if (statusVal && imp.status !== statusVal) return false;
         if (from && asOf && asOf < from) return false;
         if (to && asOf && asOf > to) return false;
         if (q && String(imp.file_name || '').toLowerCase().indexOf(q) === -1) return false;
@@ -1869,7 +2015,7 @@
         '</tr></thead><tbody>' +
         paged.rows.map(function (imp, idx) {
           var stLabel = mapStatusLabel(imp.status);
-          var sCls = stLabel === 'Thành công' ? 'status-success' : (stLabel === 'Một phần' ? 'status-warning' : 'status-danger');
+          var sCls = stLabel === 'Thành công' ? 'status-success' : (stLabel === '1 phần' ? 'status-warning' : 'status-danger');
           var asOf = imp.as_of_date ? App.formatDate(String(imp.as_of_date).slice(0, 10)) : '—';
           return '<tr class="row-clickable imp-hist-row" data-idx="' + idx + '">' +
             '<td class="num">' + App.escapeHtml(formatDateTimeDisplay(imp.imported_at)) + '</td>' +
@@ -1901,7 +2047,12 @@
 
     async function loadHistory() {
       try {
-        var resp = await fetch(App.API_BASE_URL + '/imports/history?per_page=100', {
+        var params = new URLSearchParams({ per_page: '100' });
+        var type = document.getElementById('hist-type').value;
+        var status = document.getElementById('hist-status').value;
+        if (type) params.set('type', type);
+        if (status) params.set('status', status);
+        var resp = await fetch(App.API_BASE_URL + '/imports/history?' + params.toString(), {
           headers: {
             'Accept': 'application/json',
             'Authorization': 'Bearer ' + App.getApiToken()
@@ -2270,6 +2421,7 @@
   // =========================================================================
   function renderChainRevenuePage(ctx) {
     var today = getTodayIso();
+    var monthStart = today.slice(0, 7) + '-01';
     var state = { page: 1, cachedData: null, cachedGran: 'DAY', cachedBranchId: null, branches: [], metaLoaded: false };
 
     ctx.container.innerHTML =
@@ -2279,7 +2431,7 @@
       '<div class="form-group"><label class="form-label" for="rev-gran">Chu kỳ gộp</label>' +
       '<select class="form-control" id="rev-gran"><option value="DAY">Theo ngày</option><option value="MONTH">Theo tháng</option><option value="QUARTER">Theo quý</option><option value="YEAR">Theo năm</option></select>' +
       '</div>' +
-      '<div class="form-group"><label class="form-label" for="rev-from">Từ ngày</label><input type="date" class="form-control" id="rev-from" value="' + shiftIsoDate(today, -89) + '"></div>' +
+      '<div class="form-group"><label class="form-label" for="rev-from">Từ ngày</label><input type="date" class="form-control" id="rev-from" value="' + monthStart + '"></div>' +
       '<div class="form-group"><label class="form-label" for="rev-to">Đến ngày</label><input type="date" class="form-control" id="rev-to" value="' + today + '"></div>' +
       '<button type="button" class="btn btn-primary" id="rev-apply-btn">Xem báo cáo</button>' +
       '</div>' +
@@ -2287,6 +2439,7 @@
       '<div id="rev-body-slot"><div class="skeleton-block">Đang tải báo cáo doanh thu...</div></div>';
 
     document.getElementById('rev-apply-btn').addEventListener('click', function () { state.page = 1; fetchAndDraw(); });
+    document.getElementById('rev-branch').addEventListener('change', function () { state.page = 1; fetchAndDraw(); });
 
     function getBucket(dateStr, gran) {
       var s = String(dateStr);
@@ -2304,12 +2457,7 @@
       var bId = state.cachedBranchId;
       var bodySlot = document.getElementById('rev-body-slot');
       var dailyTrends = (data && data.daily_trends) ? data.daily_trends : [];
-
-      if (dailyTrends.length === 0) {
-        App.destroyChart('chain-rev-chart');
-        bodySlot.innerHTML = App.renderEmptyState('Không có dữ liệu doanh thu trong giai đoạn này');
-        return;
-      }
+      var branchRows = (data && data.branch_contributions) ? data.branch_contributions : [];
 
       var kpi = data.kpi || { revenue: 0, profit: 0, total_quantity: 0 };
       var buckets = {};
@@ -2339,26 +2487,54 @@
         '</div>' +
         '<div class="card mb-20">' +
         '<div class="card-header"><h3 class="card-title">Biểu đồ doanh thu &amp; lợi nhuận gộp</h3><span class="card-subtitle">Đơn vị: VNĐ</span></div>' +
-        '<div class="chart-box"><canvas id="chain-rev-chart"></canvas></div>' +
+        (dailyTrends.length > 0
+          ? '<div class="chart-box"><canvas id="chain-rev-chart"></canvas></div>'
+          : App.renderEmptyState('Chưa có dữ liệu doanh thu trong giai đoạn này')) +
+        '</div>' +
+        '<div class="card mb-20">' +
+        '<div class="card-header"><h3 class="card-title">Doanh thu theo chi nhánh</h3><span class="card-subtitle">Tổng doanh thu các chi nhánh khớp KPI toàn chuỗi</span></div>' +
+        (branchRows.length > 0
+          ? '<div class="table-responsive"><table class="data-table"><thead><tr><th>Mã chi nhánh</th><th>Tên chi nhánh</th><th class="text-right">Doanh thu</th><th class="text-right">Sản lượng bán</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th></tr></thead><tbody>' +
+            branchRows.map(function (row) {
+              return '<tr class="row-clickable rev-branch-row" data-branch-id="' + row.branch_id + '">' +
+                '<td class="num">' + App.escapeHtml(row.branch_code || '') + '</td>' +
+                '<td class="fw-600">' + App.escapeHtml(row.branch_name || '') + '</td>' +
+                '<td class="text-right num fw-600">' + App.formatVND(row.revenue) + '</td>' +
+                '<td class="text-right num">' + App.formatNumber(row.quantity) + '</td>' +
+                '<td class="text-right num">' + App.formatVND(row.profit) + '</td>' +
+                '<td class="text-right num">' + App.formatDecimal(row.contribution_pct || 0, 1) + '%</td></tr>';
+            }).join('') +
+            '</tbody></table></div>'
+          : App.renderEmptyState('Chưa có chi nhánh hoạt động')) +
         '</div>' +
         '<div class="card">' +
         '<div class="card-header"><h3 class="card-title">Bảng số liệu chi tiết</h3></div>' +
-        '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên lợi nhuận</th></tr></thead><tbody>' +
+        (sortedKeys.length > 0 ? '<div class="table-responsive"><table class="data-table"><thead><tr><th>Kỳ</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Biên lợi nhuận</th></tr></thead><tbody>' +
         pagedKeys.rows.map(function (k) {
           var b = buckets[k];
           var margin = b.revenue > 0 ? (b.profit / b.revenue) * 100 : 0;
           return '<tr><td class="num fw-600">' + (gran === 'DAY' ? App.formatDate(k) : App.escapeHtml(k)) + '</td><td class="text-right num">' + App.formatNumber(b.quantity) + '</td><td class="text-right num">' + App.formatVND(b.revenue) + '</td><td class="text-right num text-success">' + App.formatVND(b.profit) + '</td><td class="text-right num">' + App.formatDecimal(margin, 1) + '%</td></tr>';
         }).join('') +
         '</tbody></table></div>' +
-        App.renderPagination(pagedKeys, 'chain-rev') +
+        App.renderPagination(pagedKeys, 'chain-rev') : App.renderEmptyState('Chưa có dữ liệu doanh thu trong giai đoạn này')) +
         '</div>';
+
+      document.querySelectorAll('.rev-branch-row').forEach(function (row) {
+        row.addEventListener('click', function () {
+          document.getElementById('rev-branch').value = row.getAttribute('data-branch-id');
+          state.page = 1;
+          fetchAndDraw();
+        });
+      });
 
       App.bindPagination('chain-rev', function (next) {
         state.page = next;
         renderFromState();
       });
 
-      App.renderChart('chain-rev-chart', function (colors) {
+      if (dailyTrends.length === 0) {
+        App.destroyChart('chain-rev-chart');
+      } else App.renderChart('chain-rev-chart', function (colors) {
         return {
           type: gran === 'DAY' ? 'line' : 'bar',
           data: {
@@ -2458,11 +2634,21 @@
   // =========================================================================
   function renderChainProductRevenuePage(ctx) {
     var today = getTodayIso();
-    var state = { activeTab: 'PRODUCTS', pageProd: 1, pageCat: 1, metaLoaded: false, cached: null, cachedBranchId: null };
+    var state = {
+      activeTab: 'PRODUCTS',
+      pageProd: 1,
+      pageCat: 1,
+      metaLoaded: false,
+      cached: null,
+      cachedBranchId: null,
+      sortBy: 'revenue',
+      sortDirection: 'desc'
+    };
 
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>Doanh thu theo sản phẩm và nhóm hàng</h2><p>Phân tích đóng góp doanh thu, sản lượng và lợi nhuận gộp từng mặt hàng và nhóm hàng từ dữ liệu thực tế.</p></div></div>' +
       '<div class="filter-bar">' +
+      '<div class="form-group grow"><label class="form-label" for="pr-search">Tìm theo tên hoặc mã sản phẩm</label><input type="search" class="form-control" id="pr-search" placeholder="Nhập tên hoặc mã sản phẩm..."></div>' +
       '<div class="form-group"><label class="form-label" for="pr-branch">Chi nhánh</label><select class="form-control" id="pr-branch"><option value="">Toàn chuỗi</option></select></div>' +
       '<div class="form-group"><label class="form-label" for="pr-cat">Nhóm hàng</label><select class="form-control" id="pr-cat"><option value="">Tất cả nhóm hàng</option></select></div>' +
       '<div class="form-group"><label class="form-label" for="pr-from">Từ ngày</label><input type="date" class="form-control" id="pr-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
@@ -2485,12 +2671,11 @@
       var prodList = data.data || [];
       var catList = data.categories_breakdown || [];
       var summary = data.summary || { total_revenue: 0, total_quantity: 0, total_profit: 0 };
-
-      if (prodList.length === 0) {
-        App.destroyChart('pr-chart');
-        body.innerHTML = App.renderEmptyState('Không có dữ liệu bán hàng phù hợp bộ lọc');
-        return;
-      }
+      var emptyMessage = prodList.length === 0
+        ? (data.has_sales_data
+          ? 'Không tìm thấy dữ liệu phù hợp với điều kiện lọc'
+          : 'Chưa có dữ liệu doanh thu sản phẩm')
+        : '';
 
       var totalRev = Number(summary.total_revenue || 0);
       var totalQty = Number(summary.total_quantity || 0);
@@ -2503,13 +2688,18 @@
         '</div>';
 
       var activeHtml = '';
-      if (state.activeTab === 'PRODUCTS') {
+      if (emptyMessage) {
+        activeHtml = App.renderEmptyState(emptyMessage);
+      } else if (state.activeTab === 'PRODUCTS') {
         var pagedProd = App.paginateList(prodList, state.pageProd, 8);
         state.pageProd = pagedProd.page;
         activeHtml =
           '<div class="chart-box mb-20"><canvas id="pr-chart"></canvas></div>' +
           '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th>' +
+          '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th>' +
+          '<th class="text-right"><button type="button" class="table-sort-button" data-pr-sort="quantity">Số lượng bán ' + (state.sortBy === 'quantity' ? (state.sortDirection === 'asc' ? '▲' : '▼') : '') + '</button></th>' +
+          '<th class="text-right"><button type="button" class="table-sort-button" data-pr-sort="revenue">Tổng doanh thu ' + (state.sortBy === 'revenue' ? (state.sortDirection === 'asc' ? '▲' : '▼') : '') + '</button></th>' +
+          '<th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ trọng</th>' +
           '</tr></thead><tbody>' +
           pagedProd.rows.map(function (it) {
             var share = totalRev > 0 ? (Number(it.revenue || 0) / totalRev) * 100 : 0;
@@ -2565,13 +2755,24 @@
         });
       });
 
-      if (state.activeTab === 'PRODUCTS') {
+      if (emptyMessage) {
+        App.destroyChart('pr-chart');
+      } else if (state.activeTab === 'PRODUCTS') {
         document.querySelectorAll('.pr-prod-row').forEach(function (tr) {
           tr.addEventListener('click', function () {
             openProductStockDrawer(Number(tr.getAttribute('data-pid')), bId, true);
           });
         });
         App.bindPagination('pr-prod', function (next) { state.pageProd = next; renderFromState(); });
+        document.querySelectorAll('[data-pr-sort]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            var column = button.getAttribute('data-pr-sort');
+            state.sortDirection = state.sortBy === column && state.sortDirection === 'desc' ? 'asc' : 'desc';
+            state.sortBy = column;
+            state.pageProd = 1;
+            fetchAndDraw();
+          });
+        });
 
         var topChartItems = prodList.slice(0, 12);
         App.renderChart('pr-chart', function (colors) {
@@ -2651,7 +2852,14 @@
       var cId = document.getElementById('pr-cat').value ? Number(document.getElementById('pr-cat').value) : null;
 
       try {
-        var params = new URLSearchParams({ from: from, to: to, per_page: '200' });
+        var params = new URLSearchParams({
+          from: from,
+          to: to,
+          per_page: '200',
+          search: document.getElementById('pr-search').value.trim(),
+          sort_by: state.sortBy,
+          sort_direction: state.sortDirection
+        });
         if (bId) params.set('branch_id', String(bId));
         if (cId) params.set('category_id', String(cId));
 
@@ -2685,7 +2893,7 @@
   // =========================================================================
   function renderChainSalesPerformancePage(ctx) {
     var today = getTodayIso();
-    var state = { page: 1, metaLoaded: false, cached: null, cachedFrom: '', cachedTo: '', cachedBranchId: null };
+    var state = { metaLoaded: false, cached: null, cachedFrom: '', cachedTo: '', cachedBranchId: null };
 
     ctx.container.innerHTML =
       '<div class="page-intro"><div><h2>Phân tích sức bán (Bán chạy / Bán chậm)</h2><p>Xếp hạng tốc độ tiêu thụ, số ngày tồn kho và phân loại nhóm bán hàng theo dữ liệu lịch sử thực tế.</p></div></div>' +
@@ -2696,6 +2904,7 @@
       '<div class="form-group"><label class="form-label" for="sp-class">Phân loại</label>' +
       '<select class="form-control" id="sp-class"><option value="">Tất cả</option><option value="FAST">Bán chạy</option><option value="MEDIUM">Bình thường</option><option value="SLOW">Bán chậm</option></select>' +
       '</div>' +
+      '<div class="form-group"><label class="form-label" for="sp-top-n">Số sản phẩm mỗi nhóm</label><select class="form-control" id="sp-top-n"><option value="5">Top 5</option><option value="10" selected>Top 10</option><option value="20">Top 20</option></select></div>' +
       '<div class="form-group"><label class="form-label" for="sp-from">Từ ngày</label><input type="date" class="form-control" id="sp-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
       '<div class="form-group"><label class="form-label" for="sp-to">Đến ngày</label><input type="date" class="form-control" id="sp-to" value="' + today + '"></div>' +
       '<button type="button" class="btn btn-primary" id="sp-apply">Phân tích</button>' +
@@ -2703,9 +2912,12 @@
       '<div id="sp-error-slot"></div>' +
       '<div id="sp-body"><div class="skeleton-block">Đang phân tích sức bán...</div></div>';
 
-    document.getElementById('sp-apply').addEventListener('click', function () { state.page = 1; fetchAndDraw(); });
-    document.getElementById('sp-search').addEventListener('input', function () { state.page = 1; renderFromState(); });
-    document.getElementById('sp-class').addEventListener('change', function () { state.page = 1; renderFromState(); });
+    document.getElementById('sp-apply').addEventListener('click', fetchAndDraw);
+    document.getElementById('sp-search').addEventListener('input', renderFromState);
+    document.getElementById('sp-class').addEventListener('change', renderFromState);
+    document.getElementById('sp-top-n').addEventListener('change', renderFromState);
+    document.getElementById('sp-branch').addEventListener('change', fetchAndDraw);
+    document.getElementById('sp-cat').addEventListener('change', fetchAndDraw);
 
     function classLabel(code) {
       if (code === 'FAST') return 'Bán chạy';
@@ -2720,7 +2932,9 @@
       var summary = data.summary || { fast_moving: 0, medium_moving: 0, slow_moving: 0 };
 
       if (allPerf.length === 0) {
-        body.innerHTML = App.renderEmptyState('Chưa có dữ liệu sản phẩm để phân tích');
+        body.innerHTML = App.renderEmptyState(data.has_sales_data === false
+          ? 'Chưa có dữ liệu để phân tích hiệu suất sản phẩm'
+          : 'Chưa có dữ liệu sản phẩm để phân tích');
         return;
       }
 
@@ -2736,8 +2950,32 @@
         return true;
       });
 
-      var paged = App.paginateList(perf, state.page, 8);
-      state.page = paged.page;
+      var topN = Number(document.getElementById('sp-top-n').value || 10);
+      var fastRows = perf.filter(function (row) { return row.class_sell !== 'SLOW'; })
+        .sort(function (a, b) { return Number(b.total_sold) - Number(a.total_sold); })
+        .slice(0, topN);
+      var slowRows = perf.filter(function (row) { return row.class_sell === 'SLOW'; })
+        .sort(function (a, b) { return Number(a.total_sold) - Number(b.total_sold); })
+        .slice(0, topN);
+      var tableRows = function (rows) {
+        if (rows.length === 0) return App.renderEmptyState('Không có sản phẩm phù hợp điều kiện lọc');
+        return '<div class="table-responsive"><table class="data-table"><thead><tr>' +
+          '<th>Mã SP</th><th>Tên sản phẩm</th><th>Danh mục</th><th class="text-right">Số lượng bán</th>' +
+          '<th class="text-right">Doanh thu</th><th>Mức độ tiêu thụ</th>' +
+          '</tr></thead><tbody>' +
+          rows.map(function (row) {
+            var label = classLabel(row.class_sell);
+            var tagClass = row.class_sell === 'FAST' ? 'status-success' : (row.class_sell === 'SLOW' ? 'status-danger' : 'status-info');
+            return '<tr class="row-clickable sp-prod-row" data-pid="' + row.product_id + '">' +
+              '<td class="num">' + App.escapeHtml(row.product_code || '') + '</td>' +
+              '<td class="fw-600">' + App.escapeHtml(row.product_name || '') + '</td>' +
+              '<td>' + App.escapeHtml(row.category_name || '') + '</td>' +
+              '<td class="text-right num">' + App.formatNumber(row.total_sold) + '</td>' +
+              '<td class="text-right num fw-600">' + App.formatVND(row.revenue || 0) + '</td>' +
+              '<td><span class="status-tag ' + tagClass + '">' + App.escapeHtml(label) + '</span></td></tr>';
+          }).join('') +
+          '</tbody></table></div>';
+      };
 
       body.innerHTML =
         '<div class="kpi-grid">' +
@@ -2745,31 +2983,13 @@
         '<div class="kpi-card"><div class="kpi-label">Sản phẩm bình thường</div><div class="kpi-value">' + Number(summary.medium_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán từ 15 – 49 trong kỳ</div></div>' +
         '<div class="kpi-card"><div class="kpi-label">Sản phẩm bán chậm</div><div class="kpi-value text-danger">' + Number(summary.slow_moving || 0) + '</div><div class="kpi-delta neutral">Tổng bán &lt; 15 trong kỳ</div></div>' +
         '</div>' +
-        '<div class="card">' +
-        '<div class="card-header"><h3 class="card-title">Bảng xếp hạng sức bán (' + App.formatDate(state.cachedFrom) + ' – ' + App.formatDate(state.cachedTo) + ')</h3><span class="card-subtitle">Bấm một sản phẩm để xem chi tiết tồn kho theo lô</span></div>' +
-        (perf.length === 0
-          ? App.renderEmptyState('Không có sản phẩm phù hợp điều kiện lọc')
-          : '<div class="table-responsive"><table class="data-table"><thead><tr>' +
-          '<th>Mã SP</th><th>Sản phẩm</th><th>Nhóm hàng</th>' +
-          '<th class="text-right">Tổng bán</th><th class="text-right">TB/ngày</th><th class="text-right">Ngày tồn kho</th><th class="text-right">Từ lần bán cuối</th><th class="text-right">Sell-through %</th><th>Phân loại</th>' +
-          '</tr></thead><tbody>' +
-          paged.rows.map(function (row) {
-            var lbl = classLabel(row.class_sell);
-            var tagCls = row.class_sell === 'FAST' ? 'status-success' : (row.class_sell === 'SLOW' ? 'status-danger' : 'status-info');
-            return '<tr class="row-clickable sp-prod-row" data-pid="' + row.product_id + '">' +
-              '<td class="num">' + App.escapeHtml(row.product_code || '') + '</td>' +
-              '<td class="fw-600">' + App.escapeHtml(row.product_name || '') + '</td>' +
-              '<td>' + App.escapeHtml(row.category_name || '') + '</td>' +
-              '<td class="text-right num">' + App.formatNumber(row.total_sold) + '</td>' +
-              '<td class="text-right num">' + App.formatDecimal(row.avg_daily_sales, 2) + '</td>' +
-              '<td class="text-right num">' + (Number(row.days_of_stock) >= 999 ? '—' : App.formatDecimal(row.days_of_stock, 1) + ' ngày') + '</td>' +
-              '<td class="text-right num">' + (row.last_sale_date ? (Number(row.days_since_last_sale || 0) + ' ngày') : 'Chưa bán') + '</td>' +
-              '<td class="text-right num fw-600">' + App.formatDecimal(row.sell_through_rate || 0, 1) + '%</td>' +
-              '<td><span class="status-tag ' + tagCls + '">' + App.escapeHtml(lbl) + '</span></td>' +
-              '</tr>';
-          }).join('') +
-          '</tbody></table></div>' +
-          App.renderPagination(paged, 'sp-list')) +
+        '<div class="card mb-20">' +
+        '<div class="card-header"><h3 class="card-title">So sánh sản lượng Top ' + topN + '</h3><span class="card-subtitle">' + App.formatDate(state.cachedFrom) + ' – ' + App.formatDate(state.cachedTo) + '</span></div>' +
+        '<div class="chart-box"><canvas id="sp-performance-chart"></canvas></div>' +
+        '</div>' +
+        '<div class="grid-2">' +
+        '<div class="card"><div class="card-header"><h3 class="card-title">Bán chạy (' + fastRows.length + ')</h3><span class="card-subtitle">Xếp theo số lượng giảm dần</span></div>' + tableRows(fastRows) + '</div>' +
+        '<div class="card"><div class="card-header"><h3 class="card-title">Bán chậm (' + slowRows.length + ')</h3><span class="card-subtitle">Sản lượng thấp nhất trước</span></div>' + tableRows(slowRows) + '</div>' +
         '</div>';
 
       document.querySelectorAll('.sp-prod-row').forEach(function (tr) {
@@ -2778,9 +2998,29 @@
         });
       });
 
-      App.bindPagination('sp-list', function (next) {
-        state.page = next;
-        renderFromState();
+      var chartRows = fastRows.map(function (row) {
+        return { row: row, group: 'Bán chạy' };
+      }).concat(slowRows.map(function (row) { return { row: row, group: 'Bán chậm' }; }));
+      App.renderChart('sp-performance-chart', function (colors) {
+        return {
+          type: 'bar',
+          data: {
+            labels: chartRows.map(function (item) { return item.row.product_code + ' · ' + item.row.product_name; }),
+            datasets: [{
+              label: 'Số lượng bán',
+              data: chartRows.map(function (item) { return Number(item.row.total_sold || 0); }),
+              backgroundColor: chartRows.map(function (item) { return item.group === 'Bán chạy' ? colors.palette[0] : colors.palette[2]; }),
+              borderRadius: 4
+            }]
+          },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: colors.text }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+            }
+          }
+        };
       });
     }
 
@@ -2836,11 +3076,13 @@
   // =========================================================================
   function renderChainCompareBranchesPage(ctx) {
     var today = getTodayIso();
+    var sortBy = 'revenue';
+    var sortDirection = 'desc';
 
     ctx.container.innerHTML =
-      '<div class="page-intro"><div><h2>So sánh hiệu quả giữa các chi nhánh</h2><p>Chọn từ hai chi nhánh trở lên để đối chiếu doanh thu, sản lượng và lợi nhuận gộp.</p></div></div>' +
+      '<div class="page-intro"><div><h2>So sánh hiệu quả giữa các chi nhánh</h2><p>Chọn ít nhất một chi nhánh để đối chiếu doanh thu, đơn hàng, sản lượng và tỷ trọng.</p></div></div>' +
       '<div class="card mb-20">' +
-      '<div class="form-group"><span class="form-label">Chọn chi nhánh cần so sánh (ít nhất 2 chi nhánh)</span><div class="checkbox-list" id="cb-branch-list"><span class="text-muted">Đang tải danh sách chi nhánh...</span></div></div>' +
+      '<div class="form-group"><span class="form-label">Chọn chi nhánh cần so sánh</span><div class="checkbox-list" id="cb-branch-list"><span class="text-muted">Đang tải danh sách chi nhánh...</span></div></div>' +
       '<div class="filter-bar" style="padding:0;border:none;margin:10px 0 0 0;">' +
       '<div class="form-group"><label class="form-label" for="cb-from">Từ ngày</label><input type="date" class="form-control" id="cb-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
       '<div class="form-group"><label class="form-label" for="cb-to">Đến ngày</label><input type="date" class="form-control" id="cb-to" value="' + today + '"></div>' +
@@ -2862,9 +3104,9 @@
           return;
         }
         listEl.innerHTML = branches.map(function (b, idx) {
-          return '<label class="checkbox-item"><input type="checkbox" name="cmp-branch" value="' + b.id + '"' + (idx < 3 ? ' checked' : '') + '> <span>' + App.escapeHtml(b.name) + '</span></label>';
+          return '<label class="checkbox-item"><input type="checkbox" name="cmp-branch" value="' + b.id + '" checked> <span>' + App.escapeHtml(b.name) + '</span></label>';
         }).join('');
-        if (branches.length >= 2) {
+        if (branches.length > 0) {
           runCompare();
         }
       } catch (err) {
@@ -2880,14 +3122,16 @@
       var errSlot = document.getElementById('cb-error-slot');
       var body = document.getElementById('cb-body');
 
-      if (selectedIds.length < 2) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn ít nhất hai chi nhánh');
-        body.innerHTML = '';
+      if (selectedIds.length === 0) {
+        errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn ít nhất một chi nhánh để so sánh');
         return;
       }
-      if (!from || !to || from > to) {
-        errSlot.innerHTML = App.renderAlertBanner('error', 'Khoảng thời gian không hợp lệ');
-        body.innerHTML = '';
+      if (!from || !to) {
+        errSlot.innerHTML = App.renderAlertBanner('error', 'Vui lòng chọn đầy đủ khoảng thời gian');
+        return;
+      }
+      if (from > to) {
+        errSlot.innerHTML = App.renderAlertBanner('error', 'Ngày bắt đầu không được lớn hơn ngày kết thúc');
         return;
       }
       errSlot.innerHTML = '';
@@ -2901,19 +3145,42 @@
         var results = (data.comparison || []).map(function (r) {
           return {
             branch_id: r.branch_id,
+            code: r.branch_code || '',
             name: r.branch_name || ('Chi nhánh #' + r.branch_id),
             hasData: Number(r.transactions || 0) > 0 || Number(r.quantity || 0) > 0,
             revenue: Number(r.revenue || 0),
             quantity: Number(r.quantity || 0),
-            profit: Number(r.profit || 0)
+            profit: Number(r.profit || 0),
+            transactions: r.transactions,
+            averageOrderValue: r.transactions === null || Number(r.transactions || 0) === 0
+              ? null
+              : Number(r.revenue || 0) / Number(r.transactions),
+            share: Number(r.revenue || 0)
           };
         });
 
+        var totalChainRev = results.reduce(function (s, r) { return s + r.revenue; }, 0);
+        var totalChainProf = results.reduce(function (s, r) { return s + r.profit; }, 0);
+        results.forEach(function (r) {
+          r.share = totalChainRev > 0 ? (r.revenue / totalChainRev) * 100 : 0;
+        });
         var withData = results.filter(function (r) { return r.hasData; }).sort(function (a, b) { return b.revenue - a.revenue; });
         var noData = results.filter(function (r) { return !r.hasData; });
-
-        var totalChainRev = withData.reduce(function (s, r) { return s + r.revenue; }, 0);
-        var totalChainProf = withData.reduce(function (s, r) { return s + r.profit; }, 0);
+        var sortValues = {
+          revenue: function (r) { return r.revenue; },
+          quantity: function (r) { return r.quantity; },
+          share: function (r) { return r.share; }
+        };
+        var sortedResults = results.slice().sort(function (a, b) {
+          var diff = sortValues[sortBy](a) - sortValues[sortBy](b);
+          return (sortDirection === 'asc' ? diff : -diff) || a.name.localeCompare(b.name);
+        });
+        var revenueRank = {};
+        results.slice().sort(function (a, b) {
+          return b.revenue - a.revenue || a.name.localeCompare(b.name);
+        }).forEach(function (row, index) {
+          revenueRank[row.branch_id] = index + 1;
+        });
 
         var insightSections = [];
         if (withData.length >= 1) {
@@ -2967,12 +3234,20 @@
           '</div>' +
           '<div class="card mb-20">' +
           '<div class="card-header"><h3 class="card-title">Bảng số liệu so sánh</h3></div>' +
-          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chi nhánh</th><th class="text-right">Sản lượng</th><th class="text-right">Doanh thu</th><th class="text-right">Lợi nhuận gộp</th><th>Tình trạng dữ liệu</th></tr></thead><tbody>' +
-          results.map(function (r) {
-            if (!r.hasData) {
-              return '<tr><td class="fw-600">' + App.escapeHtml(r.name) + '</td><td class="text-right num">—</td><td class="text-right num">—</td><td class="text-right num">—</td><td><span class="status-tag status-warning">Chưa có dữ liệu</span></td></tr>';
-            }
-            return '<tr><td class="fw-600">' + App.escapeHtml(r.name) + '</td><td class="text-right num">' + App.formatNumber(r.quantity) + '</td><td class="text-right num fw-600">' + App.formatVND(r.revenue) + '</td><td class="text-right num text-success">' + App.formatVND(r.profit) + '</td><td><span class="status-tag status-success">Đủ dữ liệu</span></td></tr>';
+          '<div class="table-responsive"><table class="data-table"><thead><tr><th>Chi nhánh</th>' +
+          '<th class="text-right"><button type="button" class="table-sort-button" data-cb-sort="revenue">Tổng doanh thu ' + (sortBy === 'revenue' ? (sortDirection === 'asc' ? '▲' : '▼') : '') + '</button></th>' +
+          '<th class="text-right"><button type="button" class="table-sort-button" data-cb-sort="quantity">Số lượng bán ' + (sortBy === 'quantity' ? (sortDirection === 'asc' ? '▲' : '▼') : '') + '</button></th>' +
+          '<th class="text-right">Số đơn hàng</th><th class="text-right">Giá trị đơn TB</th>' +
+          '<th class="text-right"><button type="button" class="table-sort-button" data-cb-sort="share">Tỷ trọng (%) ' + (sortBy === 'share' ? (sortDirection === 'asc' ? '▲' : '▼') : '') + '</button></th>' +
+          '<th class="text-right">Xếp hạng</th></tr></thead><tbody>' +
+          sortedResults.map(function (r) {
+            return '<tr><td><span class="num text-muted">' + App.escapeHtml(r.code) + '</span> <strong>' + App.escapeHtml(r.name) + '</strong></td>' +
+              '<td class="text-right num fw-600">' + App.formatVND(r.revenue) + '</td>' +
+              '<td class="text-right num">' + App.formatNumber(r.quantity) + '</td>' +
+              '<td class="text-right num">' + (r.transactions === null ? '—' : App.formatNumber(r.transactions)) + '</td>' +
+              '<td class="text-right num">' + (r.averageOrderValue === null ? '—' : App.formatVND(r.averageOrderValue)) + '</td>' +
+              '<td class="text-right num">' + App.formatDecimal(r.share, 1) + '%</td>' +
+              '<td class="text-right num">' + revenueRank[r.branch_id] + '</td></tr>';
           }).join('') +
           '</tbody></table></div>' +
           '</div>' +
@@ -3000,6 +3275,15 @@
             }
           };
         });
+
+        document.querySelectorAll('[data-cb-sort]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            var column = button.getAttribute('data-cb-sort');
+            sortDirection = sortBy === column && sortDirection === 'desc' ? 'asc' : 'desc';
+            sortBy = column;
+            runCompare();
+          });
+        });
       } catch (err) {
         App.destroyChart('cb-chart');
         errSlot.innerHTML = App.renderAlertBanner('error', err.message || 'Không thể so sánh chi nhánh.');
@@ -3025,11 +3309,21 @@
       '<div class="form-group"><label class="form-label" for="cp-b-from">Giai đoạn B - Từ</label><input type="date" class="form-control" id="cp-b-from" value="' + shiftIsoDate(today, -29) + '"></div>' +
       '<div class="form-group"><label class="form-label" for="cp-b-to">Giai đoạn B - Đến</label><input type="date" class="form-control" id="cp-b-to" value="' + today + '"></div>' +
       '<button type="button" class="btn btn-primary" id="cp-run">So sánh</button>' +
+      '<button type="button" class="btn btn-secondary" id="cp-reset">Đặt lại</button>' +
       '</div>' +
       '<div id="cp-error-slot"></div>' +
       '<div id="cp-body"><div class="skeleton-block">Đang tải dữ liệu so sánh hai giai đoạn...</div></div>';
 
     document.getElementById('cp-run').addEventListener('click', runCompare);
+    document.getElementById('cp-reset').addEventListener('click', function () {
+      document.getElementById('cp-branch').value = '';
+      document.getElementById('cp-a-from').value = shiftIsoDate(today, -59);
+      document.getElementById('cp-a-to').value = shiftIsoDate(today, -30);
+      document.getElementById('cp-b-from').value = shiftIsoDate(today, -29);
+      document.getElementById('cp-b-to').value = today;
+      document.getElementById('cp-error-slot').innerHTML = '';
+      runCompare();
+    });
 
     async function loadBranches() {
       try {
@@ -3052,7 +3346,7 @@
       var errSlot = document.getElementById('cp-error-slot');
       var body = document.getElementById('cp-body');
 
-      if (!af || !at || !bf || !bt || af > at || bf > bt || (af === bf && at === bt)) {
+      if (!af || !at || !bf || !bt || af > at || bf > bt) {
         errSlot.innerHTML = App.renderAlertBanner('error', 'Giai đoạn so sánh không hợp lệ');
         body.innerHTML = '';
         return;
@@ -3074,11 +3368,7 @@
         var sumA = data.period_1 || { revenue: 0, quantity: 0, profit: 0 };
         var sumB = data.period_2 || { revenue: 0, quantity: 0, profit: 0 };
 
-        if (Number(sumA.quantity || 0) === 0 && Number(sumB.quantity || 0) === 0) {
-          App.destroyChart('cp-chart');
-          body.innerHTML = App.renderEmptyState('Không có dữ liệu ở cả hai giai đoạn được chọn');
-          return;
-        }
+        var noPeriodData = Number(sumA.quantity || 0) === 0 && Number(sumB.quantity || 0) === 0;
 
         var metrics = [
           { label: 'Doanh thu', a: Number(sumA.revenue || 0), b: Number(sumB.revenue || 0), isMoney: true },
@@ -3087,6 +3377,7 @@
         ];
 
         body.innerHTML =
+          (noPeriodData ? App.renderAlertBanner('info', 'Không có dữ liệu trong các giai đoạn đã chọn') : '') +
           '<div class="kpi-grid">' +
           metrics.map(function (m) {
             var diff = m.b - m.a;

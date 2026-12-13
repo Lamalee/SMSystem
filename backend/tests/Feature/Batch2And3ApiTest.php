@@ -4,22 +4,32 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\Category;
+use App\Models\DataImport;
 use App\Models\Product;
+use App\Models\SalesRecord;
 use App\Models\Storage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage as StorageFacade;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class Batch2And3ApiTest extends TestCase
 {
     use RefreshDatabase;
+
     protected User $branchOwner;
+
     protected User $chainManager;
+
     protected Branch $branch;
+
     protected Product $product1;
+
     protected Product $product2;
 
     protected function setUp(): void
@@ -85,14 +95,40 @@ class Batch2And3ApiTest extends TestCase
         );
     }
 
+    private function createStorageLot(string $batchCode, float $qtyRemaining): Storage
+    {
+        $import = DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'STORAGE',
+            'file_name' => 'existing_storage.csv',
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 1,
+            'error_rows' => 0,
+            'duplicate_rows' => 0,
+            'status' => 'SUCCESS',
+        ]);
+
+        return Storage::create([
+            'import_id' => $import->id,
+            'branch_id' => $this->branch->id,
+            'product_id' => $this->product1->id,
+            'code' => $batchCode,
+            'import_date' => '2026-11-01',
+            'expiry_date' => '2027-01-01',
+            'qty_remaining' => $qtyRemaining,
+        ]);
+    }
+
     /**
      * Test UC-03: Preview & Confirm Storage CSV (chuẩn 5 cột, tạo mới lô chưa có)
      */
     public function test_can_preview_and_confirm_storage_import(): void
     {
         $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
-                    . "SP_TEST_01,LOT_A01,2026-11-01,2026-12-05,45\n"
-                    . "SP_TEST_02,LOT_A02,2026-11-10,2026-11-15,20\n";
+                    ."SP_TEST_01,LOT_A01,2026-11-01,2026-12-05,45\n"
+                    ."SP_TEST_02,LOT_A02,2026-11-10,2026-11-15,20\n";
 
         $file = UploadedFile::fake()->createWithContent('storage_test.csv', $csvContent);
 
@@ -130,14 +166,241 @@ class Batch2And3ApiTest extends TestCase
         ]);
     }
 
-    /**
-     * Test UC-03 All-or-Nothing: File có 1 dòng lỗi thì can_confirm = false, không lưu bất kỳ dòng nào
-     */
-    public function test_storage_import_blocks_partial_import_when_file_has_errors(): void
+    public function test_storage_import_skips_existing_batches_without_overwriting_them(): void
     {
+        StorageFacade::fake();
+        $existingLot = $this->createStorageLot('LOT_EXISTING', 12);
         $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
-                    . "SP_TEST_01,LOT_OK_01,2026-11-01,2027-01-01,50\n"
-                    . "SP_KHONG_TON_TAI,LOT_BAD_01,2026-11-01,2027-01-01,10\n";
+                    ."SP_TEST_01,LOT_EXISTING,2026-11-01,2027-01-01,999\n"
+                    ."SP_TEST_02,LOT_NEW,2026-11-10,2027-01-10,25\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', [
+                'file' => UploadedFile::fake()->createWithContent('storage_duplicate_existing.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('summary.valid', 1)
+            ->assertJsonPath('summary.duplicates', 1);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('valid_rows', 1)
+            ->assertJsonPath('duplicate_rows', 1)
+            ->assertJsonPath('message', 'Đã nhập kho thành công 1 lô hàng vào hệ thống! Đã bỏ qua 1 dòng trùng.');
+
+        $this->assertDatabaseCount('storages', 2);
+        $this->assertSame(12.0, (float) $existingLot->fresh()->qty_remaining);
+        $this->assertDatabaseHas('storages', [
+            'branch_id' => $this->branch->id,
+            'product_id' => $this->product2->id,
+            'code' => 'LOT_NEW',
+            'qty_remaining' => 25,
+        ]);
+        $this->assertDatabaseHas('data_imports', [
+            'import_type' => 'STORAGE',
+            'valid_rows' => 1,
+            'duplicate_rows' => 1,
+        ]);
+    }
+
+    public function test_storage_import_rejects_a_file_that_was_already_confirmed(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    ."SP_TEST_01,LOT_IMPORTED_ONCE,2026-11-01,2027-01-01,12\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', [
+                'file' => UploadedFile::fake()->createWithContent('storage_once.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', [
+                'file' => UploadedFile::fake()->createWithContent('storage_once_renamed.csv', $csvContent),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('message', 'File đã được import');
+
+        $this->assertDatabaseCount('storages', 1);
+        $this->assertDatabaseCount('data_imports', 1);
+    }
+
+    public function test_storage_confirm_rechecks_file_hash_and_failed_import_does_not_block_retry(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    ."SP_TEST_01,LOT_CONFIRM_RECHECK,2026-11-01,2027-01-01,12\n";
+        $fileHash = hash('sha256', $csvContent);
+
+        DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'STORAGE',
+            'file_name' => 'failed_attempt.csv',
+            'file_hash' => $fileHash,
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 0,
+            'error_rows' => 1,
+            'duplicate_rows' => 0,
+            'status' => 'FAILED',
+        ]);
+        DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'SALES',
+            'file_name' => 'same_hash_sales.csv',
+            'file_hash' => $fileHash,
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 1,
+            'error_rows' => 0,
+            'duplicate_rows' => 0,
+            'status' => 'SUCCESS',
+        ]);
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', [
+                'file' => UploadedFile::fake()->createWithContent('storage_retry.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true);
+
+        $successfulImport = DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'STORAGE',
+            'file_name' => 'stored_by_another_confirmation.csv',
+            'file_hash' => $fileHash,
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 1,
+            'error_rows' => 0,
+            'duplicate_rows' => 0,
+            'status' => 'SUCCESS',
+        ]);
+        Storage::create([
+            'import_id' => $successfulImport->id,
+            'branch_id' => $this->branch->id,
+            'product_id' => $this->product1->id,
+            'code' => 'LOT_CONFIRM_RECHECK',
+            'import_date' => '2026-11-01',
+            'expiry_date' => '2027-01-01',
+            'qty_remaining' => 12,
+        ]);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'File đã được import');
+
+        $this->assertDatabaseCount('storages', 1);
+        $this->assertDatabaseCount('data_imports', 3);
+    }
+
+    public function test_storage_import_counts_and_skips_duplicate_batches_in_the_same_file(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    ."SP_TEST_01,LOT_REPEAT,2026-11-01,2027-01-01,5\n"
+                    ."SP_TEST_01,LOT_REPEAT,2026-11-01,2027-01-01,99\n"
+                    ."SP_TEST_02,LOT_OTHER,2026-11-02,2027-01-02,7\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', [
+                'file' => UploadedFile::fake()->createWithContent('storage_duplicate_rows.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.valid', 2)
+            ->assertJsonPath('summary.invalid', 0)
+            ->assertJsonPath('summary.duplicates', 1);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('valid_rows', 2)
+            ->assertJsonPath('duplicate_rows', 1);
+
+        $this->assertDatabaseCount('storages', 2);
+        $this->assertDatabaseHas('storages', [
+            'branch_id' => $this->branch->id,
+            'product_id' => $this->product1->id,
+            'code' => 'LOT_REPEAT',
+            'qty_remaining' => 5,
+        ]);
+    }
+
+    public function test_storage_confirm_rechecks_batches_that_were_added_after_preview(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    ."SP_TEST_01,LOT_ADDED_AFTER_PREVIEW,2026-11-01,2027-01-01,999\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', [
+                'file' => UploadedFile::fake()->createWithContent('storage_confirm_recheck.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.duplicates', 0);
+
+        $existingLot = $this->createStorageLot('LOT_ADDED_AFTER_PREVIEW', 12);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Không có dòng dữ liệu hợp lệ để import.');
+
+        $this->assertDatabaseCount('storages', 1);
+        $this->assertSame(12.0, (float) $existingLot->fresh()->qty_remaining);
+        $this->assertDatabaseCount('data_imports', 1);
+    }
+
+    /**
+     * Mixed valid and invalid rows commit only valid rows and retain row errors.
+     */
+    public function test_storage_import_saves_valid_rows_and_records_invalid_rows(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                    ."SP_TEST_01,LOT_OK_01,2026-11-01,2027-01-01,50\n"
+                    ."SP_KHONG_TON_TAI,LOT_BAD_01,2026-11-01,2027-01-01,10\n";
 
         $file = UploadedFile::fake()->createWithContent('storage_partial_error.csv', $csvContent);
 
@@ -146,12 +409,144 @@ class Batch2And3ApiTest extends TestCase
 
         $previewRes->assertStatus(200)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('can_confirm', true)
             ->assertJsonPath('summary.valid', 1)
             ->assertJsonPath('summary.invalid', 1);
 
-        $this->assertNull($previewRes->json('temp_path'));
-        $this->assertDatabaseMissing('storages', ['code' => 'LOT_OK_01']);
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $previewRes->json('temp_path'),
+                'file_name' => $previewRes->json('file_name'),
+                'file_hash' => $previewRes->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('status', 'PARTIAL_SUCCESS')
+            ->assertJsonPath('valid_rows', 1)
+            ->assertJsonPath('error_rows', 1);
+
+        $this->assertDatabaseHas('storages', ['code' => 'LOT_OK_01']);
+        $this->assertDatabaseMissing('storages', ['code' => 'LOT_BAD_01']);
+        $this->assertDatabaseHas('data_imports', [
+            'import_type' => 'STORAGE',
+            'status' => 'PARTIAL_SUCCESS',
+            'valid_rows' => 1,
+            'error_rows' => 1,
+        ]);
+        $this->assertDatabaseHas('import_errors', [
+            'row_no' => 3,
+            'error_code' => 'PRODUCT_NOT_FOUND',
+        ]);
+    }
+
+    public function test_storage_database_error_rolls_back_and_records_failed_import_when_connection_recovers(): void
+    {
+        $file = UploadedFile::fake()->createWithContent(
+            'storage_db_failure.csv',
+            "product_code,batch_code,import_date,expiry_date,qty_remaining\n"
+                .'SP_TEST_01,LOT_DB_FAIL,'.date('Y-m-d').','.date('Y-m-d', strtotime('+30 days')).",5\n"
+        );
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/preview', ['file' => $file])
+            ->assertOk();
+
+        Storage::creating(function (Storage $storage): void {
+            if ($storage->code === 'LOT_DB_FAIL') {
+                throw new \PDOException('SQLSTATE[HY000]: database unavailable');
+            }
+        });
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/storage/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Không thể lưu dữ liệu nhập hàng, vui lòng thử lại sau');
+
+        $this->assertDatabaseCount('storages', 0);
+        $this->assertDatabaseHas('data_imports', [
+            'branch_id' => $this->branch->id,
+            'import_type' => 'STORAGE',
+            'file_hash' => $preview->json('file_hash'),
+            'status' => 'FAILED',
+            'valid_rows' => 0,
+        ]);
+    }
+
+    public function test_sales_database_error_rolls_back_and_records_failed_import_when_connection_recovers(): void
+    {
+        $file = UploadedFile::fake()->createWithContent(
+            'sales_db_failure.csv',
+            "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                .'SP_TEST_01,'.date('Y-m-d').",1,12000,8000\n"
+        );
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', ['file' => $file])
+            ->assertOk();
+
+        $failedSalesInsert = false;
+        DB::listen(function ($query) use (&$failedSalesInsert): void {
+            if (
+                ! $failedSalesInsert
+                && preg_match('/^\s*insert\s+into.*sales_records/i', $query->sql)
+            ) {
+                $failedSalesInsert = true;
+                throw new \PDOException('SQLSTATE[HY000]: database unavailable');
+            }
+        });
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Không thể lưu dữ liệu bán hàng, vui lòng thử lại sau');
+
+        $this->assertTrue($failedSalesInsert);
+        $this->assertDatabaseCount('sales_records', 0);
+        $this->assertDatabaseHas('data_imports', [
+            'branch_id' => $this->branch->id,
+            'import_type' => 'SALES',
+            'file_hash' => $preview->json('file_hash'),
+            'status' => 'FAILED',
+            'valid_rows' => 0,
+        ]);
+    }
+
+    public function test_storage_and_sales_preview_reject_empty_csv_files_clearly(): void
+    {
+        StorageFacade::fake();
+        $imports = [
+            [
+                'endpoint' => '/api/imports/storage/preview',
+                'header' => "product_code,batch_code,import_date,expiry_date,qty_remaining\n",
+            ],
+            [
+                'endpoint' => '/api/imports/sales/preview',
+                'header' => "product_code,sale_date,quantity,unit_price,unit_cost\n",
+            ],
+        ];
+
+        foreach ($imports as $import) {
+            foreach (['', $import['header'], "\n\n"] as $index => $content) {
+                $this->actingAs($this->branchOwner, 'sanctum')
+                    ->postJson($import['endpoint'], [
+                        'file' => UploadedFile::fake()->createWithContent("empty_{$index}.csv", $content),
+                    ])
+                    ->assertStatus(422)
+                    ->assertJsonPath('success', false)
+                    ->assertJsonPath('can_confirm', false)
+                    ->assertJsonPath('message', 'File không có dữ liệu để import');
+            }
+        }
+
+        $this->assertDatabaseCount('storages', 0);
+        $this->assertDatabaseCount('sales_records', 0);
+        $this->assertDatabaseCount('data_imports', 0);
     }
 
     /**
@@ -160,8 +555,8 @@ class Batch2And3ApiTest extends TestCase
     public function test_can_preview_and_confirm_sales_import(): void
     {
         $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
-                    . "SP_TEST_01,2026-11-25,10,12000,8000\n"
-                    . "SP_TEST_02,2026-11-26,5,20000,15000\n";
+                    ."SP_TEST_01,2026-11-25,10,12000,8000\n"
+                    ."SP_TEST_02,2026-11-26,5,20000,15000\n";
 
         $file = UploadedFile::fake()->createWithContent('sales_test.csv', $csvContent);
 
@@ -195,11 +590,145 @@ class Batch2And3ApiTest extends TestCase
         ]);
     }
 
-    public function test_sales_import_rejects_duplicate_rows_in_the_same_file(): void
+    public function test_sales_import_accepts_optional_transaction_id_column(): void
+    {
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost,transaction_id\n"
+            .'SP_TEST_01,'.date('Y-m-d').",1,12000,8000,ORDER-001\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_with_orders.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.valid', 1);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('sales_records', [
+            'branch_id' => $this->branch->id,
+            'transaction_id' => 'ORDER-001',
+        ]);
+    }
+
+    public function test_sales_import_keeps_identical_lines_from_different_transactions(): void
+    {
+        $saleDate = date('Y-m-d');
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost,transaction_id\n"
+            ."SP_TEST_01,{$saleDate},1,12000,8000,ORDER-001\n"
+            ."SP_TEST_01,{$saleDate},1,12000,8000,ORDER-002\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_separate_orders.csv', $csvContent),
+            ])
+            ->assertOk()
+            ->assertJsonPath('summary.valid', 2)
+            ->assertJsonPath('summary.duplicates', 0);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertOk()
+            ->assertJsonPath('valid_rows', 2);
+
+        $this->assertDatabaseCount('sales_records', 2);
+    }
+
+    public function test_sales_import_accepts_xlsx_preview_and_confirm(): void
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray([
+            ['product_code', 'sale_date', 'quantity', 'unit_price', 'unit_cost'],
+            ['SP_TEST_01', '2026-11-25', 10, 12000, 8000],
+            ['SP_TEST_02', '2026-11-26', 5, 20000, 15000],
+        ]);
+
+        $path = sys_get_temp_dir().'/sales_test_'.uniqid('', true).'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+        $spreadsheet->disconnectWorksheets();
+
+        $file = new UploadedFile($path, 'sales_test.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', ['file' => $file])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.valid', 2);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('valid_rows', 2);
+
+        @unlink($path);
+        $this->assertDatabaseCount('sales_records', 2);
+    }
+
+    public function test_sales_import_saves_valid_rows_and_records_unknown_product_errors(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                    ."SP_TEST_01,2026-11-25,5,12000,8000\n"
+                    ."SP999999,2026-11-25,3,20000,15000\n";
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_partial.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('summary.valid', 1)
+            ->assertJsonPath('summary.invalid', 1);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('status', 'PARTIAL_SUCCESS')
+            ->assertJsonPath('valid_rows', 1)
+            ->assertJsonPath('error_rows', 1);
+
+        $this->assertDatabaseCount('sales_records', 1);
+        $this->assertDatabaseHas('data_imports', [
+            'import_type' => 'SALES',
+            'status' => 'PARTIAL_SUCCESS',
+            'valid_rows' => 1,
+            'error_rows' => 1,
+        ]);
+        $this->assertDatabaseHas('import_errors', [
+            'row_no' => 3,
+            'error_code' => 'PRODUCT_NOT_FOUND',
+            'reason' => 'Mã sản phẩm không tồn tại hoặc ngừng kinh doanh: SP999999. Vui lòng liên hệ Quản lý chuỗi cửa hàng để bổ sung sản phẩm.',
+        ]);
+    }
+
+    public function test_sales_import_keeps_identical_rows_from_the_same_file(): void
     {
         $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
-                    . "SP_TEST_01,2026-11-25,5,12000,8000\n"
-                    . "SP_TEST_01,2026-11-25,5.000,12000.00,8000.0\n";
+                    ."SP_TEST_01,2026-11-25,5,12000,8000\n"
+                    ."SP_TEST_01,2026-11-25,5.000,12000.00,8000.0\n";
         $file = UploadedFile::fake()->createWithContent('sales_duplicate_rows.csv', $csvContent);
 
         $response = $this->actingAs($this->branchOwner, 'sanctum')
@@ -207,16 +736,87 @@ class Batch2And3ApiTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('can_confirm', true)
             ->assertJsonPath('summary.total', 2)
-            ->assertJsonPath('summary.valid', 1)
-            ->assertJsonPath('summary.invalid', 1)
-            ->assertJsonPath('summary.duplicates', 1)
-            ->assertJsonPath('errors.0.error_code', 'DUPLICATE_ROW');
+            ->assertJsonPath('summary.valid', 2)
+            ->assertJsonPath('summary.invalid', 0)
+            ->assertJsonPath('summary.duplicates', 0);
 
-        $this->assertNull($response->json('temp_path'));
+        $this->assertNotNull($response->json('temp_path'));
         $this->assertDatabaseCount('sales_records', 0);
         $this->assertDatabaseCount('data_imports', 0);
+    }
+
+    public function test_sales_import_skips_rows_already_saved_and_keeps_new_rows(): void
+    {
+        $existingImport = DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'SALES',
+            'file_name' => 'existing_sales.csv',
+            'file_hash' => hash('sha256', 'existing'),
+            'as_of_date' => '2026-11-25',
+            'imported_at' => now(),
+            'total_rows' => 2,
+            'valid_rows' => 2,
+            'error_rows' => 0,
+            'duplicate_rows' => 0,
+            'status' => 'SUCCESS',
+        ]);
+
+        SalesRecord::insert([
+            [
+                'import_id' => $existingImport->id,
+                'branch_id' => $this->branch->id,
+                'product_id' => $this->product1->id,
+                'sale_date' => '2026-11-25',
+                'quantity' => 5,
+                'unit_price' => 12000,
+                'unit_cost' => 8000,
+            ],
+            [
+                'import_id' => $existingImport->id,
+                'branch_id' => $this->branch->id,
+                'product_id' => $this->product2->id,
+                'sale_date' => '2026-11-26',
+                'quantity' => 3,
+                'unit_price' => 20000,
+                'unit_cost' => 15000,
+            ],
+        ]);
+
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                    ."SP_TEST_01,2026-11-25,5,12000,8000\n"
+                    ."SP_TEST_02,2026-11-26,3,20000,15000\n"
+                    ."SP_TEST_01,2026-11-27,7,12000,8000\n";
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_mixed.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('can_confirm', true)
+            ->assertJsonPath('summary.valid', 1)
+            ->assertJsonPath('summary.duplicates', 2);
+
+        $confirm = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('valid_rows', 1)
+            ->assertJsonPath('duplicate_rows', 2);
+
+        $this->assertDatabaseCount('sales_records', 3);
+        $this->assertDatabaseHas('sales_records', [
+            'branch_id' => $this->branch->id,
+            'product_id' => $this->product1->id,
+            'sale_date' => '2026-11-27',
+            'quantity' => 7,
+        ]);
     }
 
     public function test_sales_import_rejects_a_file_that_was_already_confirmed(): void
@@ -224,7 +824,7 @@ class Batch2And3ApiTest extends TestCase
         StorageFacade::fake();
 
         $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
-                    . "SP_TEST_01,2026-11-25,5,12000,8000\n";
+                    ."SP_TEST_01,2026-11-25,5,12000,8000\n";
         $preview = $this->actingAs($this->branchOwner, 'sanctum')
             ->postJson('/api/imports/sales/preview', [
                 'file' => UploadedFile::fake()->createWithContent('sales_once.csv', $csvContent),
@@ -246,7 +846,9 @@ class Batch2And3ApiTest extends TestCase
                 'file' => UploadedFile::fake()->createWithContent('sales_once_again.csv', $csvContent),
             ])
             ->assertStatus(422)
-            ->assertJsonPath('success', false);
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('can_confirm', false)
+            ->assertJsonPath('message', 'File đã được import');
 
         StorageFacade::put('temp_imports/replayed_sales.csv', $csvContent);
         $this->actingAs($this->branchOwner, 'sanctum')
@@ -256,10 +858,86 @@ class Batch2And3ApiTest extends TestCase
                 'file_hash' => $preview->json('file_hash'),
             ])
             ->assertStatus(422)
-            ->assertJsonPath('success', false);
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'File đã được import');
 
         $this->assertDatabaseCount('sales_records', 1);
         $this->assertDatabaseCount('data_imports', 1);
+    }
+
+    public function test_failed_or_other_scope_sales_import_does_not_block_retry(): void
+    {
+        StorageFacade::fake();
+        $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
+                    ."SP_TEST_01,2026-11-25,5,12000,8000\n";
+        $fileHash = hash('sha256', $csvContent);
+
+        DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'SALES',
+            'file_name' => 'failed_sales.csv',
+            'file_hash' => $fileHash,
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 0,
+            'error_rows' => 1,
+            'duplicate_rows' => 0,
+            'status' => 'FAILED',
+        ]);
+        DataImport::create([
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'STORAGE',
+            'file_name' => 'same_hash_storage.csv',
+            'file_hash' => $fileHash,
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 1,
+            'error_rows' => 0,
+            'duplicate_rows' => 0,
+            'status' => 'SUCCESS',
+        ]);
+        $otherBranch = Branch::create([
+            'code' => 'CN_OTHER_TEST',
+            'name' => 'Chi nhánh khác',
+            'address' => 'Hồ Chí Minh',
+            'is_active' => true,
+        ]);
+        DataImport::create([
+            'branch_id' => $otherBranch->id,
+            'user_id' => $this->branchOwner->id,
+            'import_type' => 'SALES',
+            'file_name' => 'other_branch_sales.csv',
+            'file_hash' => $fileHash,
+            'imported_at' => now(),
+            'total_rows' => 1,
+            'valid_rows' => 1,
+            'error_rows' => 0,
+            'duplicate_rows' => 0,
+            'status' => 'SUCCESS',
+        ]);
+
+        $preview = $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/preview', [
+                'file' => UploadedFile::fake()->createWithContent('sales_retry.csv', $csvContent),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('can_confirm', true);
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->postJson('/api/imports/sales/confirm', [
+                'temp_path' => $preview->json('temp_path'),
+                'file_name' => $preview->json('file_name'),
+                'file_hash' => $preview->json('file_hash'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('valid_rows', 1);
+
+        $this->assertDatabaseCount('sales_records', 1);
+        $this->assertDatabaseCount('data_imports', 4);
     }
 
     public function test_sales_confirm_rejects_a_file_that_changed_after_preview(): void
@@ -267,7 +945,7 @@ class Batch2And3ApiTest extends TestCase
         StorageFacade::fake();
 
         $csvContent = "product_code,sale_date,quantity,unit_price,unit_cost\n"
-                    . "SP_TEST_01,2026-11-25,5,12000,8000\n";
+                    ."SP_TEST_01,2026-11-25,5,12000,8000\n";
         $preview = $this->actingAs($this->branchOwner, 'sanctum')
             ->postJson('/api/imports/sales/preview', [
                 'file' => UploadedFile::fake()->createWithContent('sales_changed.csv', $csvContent),
@@ -300,6 +978,35 @@ class Batch2And3ApiTest extends TestCase
             ->assertJsonStructure(['data', 'current_page', 'total']);
     }
 
+    public function test_import_history_filters_by_type_and_partial_status(): void
+    {
+        foreach ([
+            ['SALES', 'PARTIAL_SUCCESS'],
+            ['SALES', 'SUCCESS'],
+            ['STORAGE', 'PARTIAL_SUCCESS'],
+        ] as [$type, $status]) {
+            DataImport::create([
+                'branch_id' => $this->branch->id,
+                'user_id' => $this->branchOwner->id,
+                'import_type' => $type,
+                'file_name' => strtolower($type).'.csv',
+                'imported_at' => now(),
+                'total_rows' => 2,
+                'valid_rows' => 1,
+                'error_rows' => 1,
+                'duplicate_rows' => 0,
+                'status' => $status,
+            ]);
+        }
+
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->getJson('/api/imports/history?type=SALES&status=PARTIAL_SUCCESS&per_page=100')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.import_type', 'SALES')
+            ->assertJsonPath('data.0.status', 'PARTIAL_SUCCESS');
+    }
+
     /**
      * Test UC-05, UC-06: Tồn kho & Cảnh báo chi nhánh
      */
@@ -310,7 +1017,14 @@ class Batch2And3ApiTest extends TestCase
             ->getJson('/api/inventory/branch');
 
         $invRes->assertStatus(200)
-            ->assertJsonStructure(['data', 'products', 'categories', 'total']);
+            ->assertJsonStructure(['data', 'products', 'categories', 'total'])
+            ->assertJsonPath('has_inventory', false);
+
+        $this->createStorageLot('LOT_ZERO_QTY', 0);
+        $this->actingAs($this->branchOwner, 'sanctum')
+            ->getJson('/api/inventory/branch')
+            ->assertOk()
+            ->assertJsonPath('has_inventory', true);
 
         // Xem chi tiết lô của 1 sản phẩm (Drawer)
         $lotsRes = $this->actingAs($this->branchOwner, 'sanctum')
@@ -369,7 +1083,8 @@ class Batch2And3ApiTest extends TestCase
             ->getJson('/api/inventory/chain');
 
         $chainInvRes->assertStatus(200)
-            ->assertJsonStructure(['data', 'total']);
+            ->assertJsonStructure(['data', 'total'])
+            ->assertJsonPath('has_inventory', false);
 
         $chainAlertRes = $this->actingAs($this->chainManager, 'sanctum')
             ->getJson('/api/inventory/chain/alerts');
@@ -383,7 +1098,7 @@ class Batch2And3ApiTest extends TestCase
      */
     public function test_only_chain_manager_can_resolve_and_delete_expired_lot(): void
     {
-        $import = \App\Models\DataImport::create([
+        $import = DataImport::create([
             'branch_id' => $this->branch->id,
             'user_id' => $this->branchOwner->id,
             'import_type' => 'STORAGE',
@@ -399,7 +1114,7 @@ class Batch2And3ApiTest extends TestCase
 
         $product = Product::firstOrFail();
 
-        $lot = \App\Models\Storage::create([
+        $lot = Storage::create([
             'import_id' => $import->id,
             'branch_id' => $this->branch->id,
             'product_id' => $product->id,
@@ -411,13 +1126,13 @@ class Batch2And3ApiTest extends TestCase
 
         // Chủ chi nhánh chỉ xem, không được xóa -> 403
         $this->actingAs($this->branchOwner, 'sanctum')
-            ->deleteJson('/api/inventory/lots/' . $lot->id)
+            ->deleteJson('/api/inventory/lots/'.$lot->id)
             ->assertStatus(403);
         $this->assertDatabaseHas('storages', ['id' => $lot->id]);
 
         // Quản lý chuỗi được xử lý & xóa -> 200
         $this->actingAs($this->chainManager, 'sanctum')
-            ->deleteJson('/api/inventory/lots/' . $lot->id)
+            ->deleteJson('/api/inventory/lots/'.$lot->id)
             ->assertStatus(200)
             ->assertJson(['success' => true]);
         $this->assertDatabaseMissing('storages', ['id' => $lot->id]);

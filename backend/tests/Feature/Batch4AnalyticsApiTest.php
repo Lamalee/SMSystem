@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\DataImport;
+use App\Models\Forecast;
+use App\Models\ForecastDetail;
+use App\Models\ModelVersion;
 use App\Models\Product;
 use App\Models\SalesRecord;
 use App\Models\User;
@@ -17,10 +20,15 @@ class Batch4AnalyticsApiTest extends TestCase
     use RefreshDatabase;
 
     protected User $branchOwner;
+
     protected User $chainManager;
+
     protected Branch $branch1;
+
     protected Branch $branch2;
+
     protected Product $product1;
+
     protected Product $product2;
 
     protected function setUp(): void
@@ -173,6 +181,23 @@ class Batch4AnalyticsApiTest extends TestCase
         $this->assertEquals(705000, $response->json('kpi.revenue'));
     }
 
+    public function test_chain_revenue_includes_zero_sales_branches_and_totals_reconcile(): void
+    {
+        $emptyBranch = Branch::firstOrCreate(
+            ['code' => 'CN_EMPTY_REV'],
+            ['name' => 'Chi nhánh chưa bán', 'address' => 'Hồ Chí Minh', 'is_active' => true]
+        );
+        $emptyBranch->update(['status' => 'ACTIVE']);
+
+        $response = $this->actingAs($this->chainManager, 'sanctum')
+            ->getJson('/api/analytics/chain/revenue')
+            ->assertOk();
+
+        $contributions = collect($response->json('branch_contributions'));
+        $this->assertEquals(0, $contributions->firstWhere('branch_id', $emptyBranch->id)['revenue']);
+        $this->assertEquals($response->json('kpi.revenue'), $contributions->sum('revenue'));
+    }
+
     /**
      * Test UC-17: Doanh thu theo sản phẩm toàn chuỗi
      */
@@ -183,6 +208,28 @@ class Batch4AnalyticsApiTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonStructure(['data', 'current_page', 'total']);
+    }
+
+    public function test_empty_product_analytics_returns_zero_kpis_and_no_performance_products(): void
+    {
+        SalesRecord::query()->delete();
+
+        $revenue = $this->actingAs($this->chainManager, 'sanctum')
+            ->getJson('/api/analytics/chain/products')
+            ->assertOk()
+            ->assertJsonPath('has_sales_data', false)
+            ->assertJsonPath('summary.total_revenue', 0)
+            ->assertJsonPath('summary.total_quantity', 0);
+
+        $this->assertSame([], $revenue->json('data'));
+
+        $performance = $this->actingAs($this->branchOwner, 'sanctum')
+            ->getJson('/api/analytics/performance')
+            ->assertOk()
+            ->assertJsonPath('has_sales_data', false)
+            ->assertJsonPath('summary.total_products', 0);
+
+        $this->assertSame([], $performance->json('products'));
     }
 
     /**
@@ -214,6 +261,66 @@ class Batch4AnalyticsApiTest extends TestCase
             ->assertJsonStructure(['period', 'comparison']);
 
         $this->assertCount(2, $response->json('comparison'));
+    }
+
+    public function test_branch_comparison_counts_orders_by_transaction_id_and_marks_legacy_counts_unavailable(): void
+    {
+        $legacy = $this->actingAs($this->chainManager, 'sanctum')
+            ->postJson('/api/analytics/chain/compare-branches', [
+                'branch_ids' => [$this->branch1->id, $this->branch2->id],
+            ])
+            ->assertOk()
+            ->json('comparison');
+
+        $this->assertNull(collect($legacy)->firstWhere('branch_id', $this->branch1->id)['transactions']);
+
+        SalesRecord::where('branch_id', $this->branch1->id)->update(['transaction_id' => 'ORDER-001']);
+        SalesRecord::where('branch_id', $this->branch2->id)->update(['transaction_id' => 'ORDER-002']);
+
+        $comparison = $this->actingAs($this->chainManager, 'sanctum')
+            ->postJson('/api/analytics/chain/compare-branches', [
+                'branch_ids' => [$this->branch1->id, $this->branch2->id],
+            ])
+            ->assertOk()
+            ->json('comparison');
+
+        $this->assertSame(1, collect($comparison)->firstWhere('branch_id', $this->branch1->id)['transactions']);
+        $this->assertSame(1, collect($comparison)->firstWhere('branch_id', $this->branch2->id)['transactions']);
+    }
+
+    public function test_branch_comparison_accepts_one_branch_and_rejects_empty_selection(): void
+    {
+        $this->actingAs($this->chainManager, 'sanctum')
+            ->postJson('/api/analytics/chain/compare-branches', ['branch_ids' => []])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Vui lòng chọn ít nhất một chi nhánh để so sánh');
+
+        $this->actingAs($this->chainManager, 'sanctum')
+            ->postJson('/api/analytics/chain/compare-branches', ['branch_ids' => [$this->branch1->id]])
+            ->assertOk()
+            ->assertJsonCount(1, 'comparison');
+    }
+
+    public function test_product_revenue_search_and_numeric_sort_are_applied_before_pagination(): void
+    {
+        $response = $this->actingAs($this->chainManager, 'sanctum')
+            ->getJson('/api/analytics/chain/products?search=SP002&sort_by=quantity&sort_direction=asc&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.product_code', 'SP002');
+
+        $this->assertEquals(10, $response->json('data.0.total_sold'));
+    }
+
+    public function test_branch_revenue_returns_requested_grouped_trends(): void
+    {
+        $response = $this->actingAs($this->branchOwner, 'sanctum')
+            ->getJson('/api/analytics/branch/revenue?granularity=QUARTER')
+            ->assertOk();
+
+        $groups = $response->json('grouped_trends');
+        $this->assertCount(1, $groups);
+        $this->assertStringContainsString('-Q', $groups[0]['period']);
     }
 
     /**
@@ -251,9 +358,46 @@ class Batch4AnalyticsApiTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonStructure([
-                'executive_kpi' => ['current_revenue', 'current_profit', 'total_branches'],
+                'executive_kpi' => ['current_revenue', 'current_profit', 'current_quantity', 'total_stock', 'total_branches'],
                 'branch_contributions',
                 'daily_trends',
+                'forecast',
+                'forecast_details',
             ]);
+
+        $response->assertJsonPath('forecast_details', []);
+    }
+
+    public function test_executive_dashboard_uses_saved_forecast_and_actual_sales(): void
+    {
+        $forecastDate = date('Y-m-d', strtotime('-5 days'));
+        $model = ModelVersion::create([
+            'version' => 'v-dashboard-test',
+            'trained_at' => now(),
+            'metrics' => ['r2' => 0.9],
+            'is_active' => true,
+        ]);
+        $forecast = Forecast::create([
+            'model_version_id' => $model->id,
+            'created_by' => $this->chainManager->id,
+            'branch_id' => null,
+            'granularity' => 'DAILY',
+            'forecast_from' => $forecastDate,
+            'forecast_to' => $forecastDate,
+            'status' => 'COMPLETED',
+            'created_at' => now(),
+        ]);
+        ForecastDetail::create([
+            'forecast_id' => $forecast->id,
+            'product_id' => $this->product1->id,
+            'period_date' => $forecastDate,
+            'predicted_qty' => 23,
+        ]);
+        $response = $this->actingAs($this->chainManager, 'sanctum')
+            ->getJson('/api/analytics/chain/dashboard')
+            ->assertOk()
+            ->assertJsonPath('forecast.id', $forecast->id)
+            ->assertJsonPath('forecast_details.0.predicted_qty', 23);
+        $this->assertEquals(20, $response->json('forecast_details.0.actual_qty'), json_encode($response->json()));
     }
 }

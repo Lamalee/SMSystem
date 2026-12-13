@@ -20,9 +20,18 @@ class PhanTichDashboardController extends Controller
      * UC-21 (Dashboard tổng quan toàn chuỗi) — Bước 3 -> 3a -> 3c -> 3e -> 4: layDuLieuDashboard()
      * GET /api/analytics/chain/dashboard
      */
-    public function layDuLieuDashboard(): JsonResponse
+    public function layDuLieuDashboard(Request $request): JsonResponse
     {
-        $data = $this->analyticsService->getExecutiveDashboard();
+        $validated = $request->validate([
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d',
+            'branch_id' => 'nullable|integer|exists:branches,id',
+        ]);
+        if (! empty($validated['from']) && ! empty($validated['to']) && $validated['from'] > $validated['to']) {
+            return response()->json(['message' => 'Ngày bắt đầu không được lớn hơn ngày kết thúc'], 422);
+        }
+
+        $data = $this->analyticsService->getExecutiveDashboard($validated);
 
         return response()->json($data);
     }
@@ -32,7 +41,7 @@ class PhanTichDashboardController extends Controller
      */
     public function locDuLieu(Request $request): JsonResponse
     {
-        return $this->layDuLieuDashboard();
+        return $this->layDuLieuDashboard($request);
     }
 
     /**

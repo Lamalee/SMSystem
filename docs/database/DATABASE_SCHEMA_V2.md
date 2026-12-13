@@ -138,6 +138,7 @@ Lưu trữ chi tiết các giao dịch bán hàng phục vụ phân tích xu hư
 | `import_id` | `BIGINT UNSIGNED` | `NOT NULL` | `FOREIGN KEY -> data_imports(id)` | Truy vết nguồn gốc từ lần import nào. |
 | `branch_id` | `BIGINT UNSIGNED` | `NOT NULL` | `FOREIGN KEY -> branches(id)` | Chi nhánh bán hàng (giữ trực tiếp để tối ưu tốc độ query phân tích theo chi nhánh). |
 | `product_id` | `BIGINT UNSIGNED` | `NOT NULL` | `FOREIGN KEY -> products(id)` | Sản phẩm bán ra. |
+| `transaction_id` | `VARCHAR(100)` | `NULL` | `INDEX idx_sales_branch_transaction (branch_id, transaction_id)` | Mã đơn hàng tùy chọn để đếm số đơn; dữ liệu cũ không có mã này sẽ không được suy đoán thành số đơn. |
 | `sale_date` | `DATE` | `NOT NULL` | `INDEX` | Ngày bán hàng. |
 | `quantity` | `DECIMAL(12, 3)` | `NOT NULL` | | Số lượng bán ra trong giao dịch (phải > 0). |
 | `unit_price` | `DECIMAL(15, 2)` | `NOT NULL` | | Giá bán thực tế tại thời điểm giao dịch. |
@@ -146,6 +147,7 @@ Lưu trữ chi tiết các giao dịch bán hàng phục vụ phân tích xu hư
 > **Chỉ mục tổng hợp tối ưu truy vấn (Composite Indexes):**
 > - `INDEX idx_sales_branch_date (branch_id, sale_date)`: Tối ưu cho Dashboard chi nhánh và lọc doanh thu theo kỳ.
 > - `INDEX idx_sales_product_date (product_id, sale_date)`: Tối ưu cho AI trích xuất chuỗi thời gian doanh số của từng sản phẩm.
+> - `INDEX idx_sales_branch_transaction (branch_id, transaction_id)`: Tối ưu đếm số đơn theo chi nhánh khi có mã giao dịch.
 
 ---
 

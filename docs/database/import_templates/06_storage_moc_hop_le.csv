@@ -1,0 +1,4 @@
+product_code,batch_code,import_date,expiry_date,qty_remaining
+SP011,TEST-V-01,2026-12-01,2027-01-01,2.5
+SP012,TEST-V-02,2026-12-09,2026-12-09,0
+SP003,TEST-V-03,01/12/2026,31/12/2026,3

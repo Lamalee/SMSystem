@@ -115,6 +115,7 @@ erDiagram
         bigint import_id FK
         bigint branch_id FK
         bigint product_id FK
+        string transaction_id "nullable"
         date sale_date
         decimal quantity
         decimal unit_price

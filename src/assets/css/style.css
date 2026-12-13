@@ -1404,6 +1404,16 @@ table.data-table th {
   white-space: nowrap;
 }
 
+table.data-table th .table-sort-button {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  white-space: inherit;
+}
+
 table.data-table th.text-right,
 table.data-table td.text-right {
   text-align: right;

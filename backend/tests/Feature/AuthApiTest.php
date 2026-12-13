@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\AuthService;
+use App\Services\InventoryService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,6 +43,48 @@ class AuthApiTest extends TestCase
             ]);
 
         $this->assertEquals('CHAIN_MANAGER', $response->json('data.user.role'));
+    }
+
+    public function test_login_database_failure_returns_safe_retry_message(): void
+    {
+        $this->mock(AuthService::class, function ($mock): void {
+            $mock->shouldReceive('kiemTra')
+                ->once()
+                ->andThrow(new \PDOException('SQLSTATE[HY000]: database unavailable'));
+        });
+
+        $this->postJson('/api/auth/login', [
+            'username' => 'quanly',
+            'password' => '123456',
+        ])
+            ->assertStatus(503)
+            ->assertJson([
+                'code' => 'DATABASE_UNAVAILABLE',
+                'message' => 'Không thể đăng nhập, vui lòng thử lại sau',
+                'details' => null,
+            ])
+            ->assertDontSee('SQLSTATE');
+    }
+
+    public function test_branch_inventory_database_failure_does_not_expose_sql_details(): void
+    {
+        $user = User::where('username', 'chunhanh')->firstOrFail();
+        $token = $user->createToken('database_failure_test')->plainTextToken;
+        $service = \Mockery::mock(InventoryService::class);
+        $service->shouldReceive('getBranchInventory')
+            ->once()
+            ->andThrow(new \PDOException('SQLSTATE[HY000]: database unavailable'));
+        $this->app->instance(InventoryService::class, $service);
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/inventory/branch')
+            ->assertStatus(503)
+            ->assertJson([
+                'code' => 'DATABASE_UNAVAILABLE',
+                'message' => 'Không thể tải dữ liệu, vui lòng thử lại sau',
+                'details' => null,
+            ])
+            ->assertDontSee('SQLSTATE');
     }
 
     public function test_user_cannot_login_with_invalid_password(): void

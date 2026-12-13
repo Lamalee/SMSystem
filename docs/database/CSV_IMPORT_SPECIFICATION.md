@@ -27,6 +27,7 @@ Tài liệu này quy định cấu trúc file, tiêu chuẩn kiểm tra (Validat
   ```csv
   product_code,sale_date,quantity,unit_price,unit_cost
   ```
+- Có thể thêm cột `transaction_id` ở cuối header để nhóm nhiều dòng sản phẩm thành một đơn hàng. Header cũ 5 cột vẫn được hỗ trợ; khi không có mã giao dịch, số đơn không thể xác định và giao diện báo cáo sẽ hiển thị `—`.
 
 | Tên cột | Bắt buộc | Định dạng | Ví dụ | Ý nghĩa nghiệp vụ |
 |---|---|---|---|---|
@@ -35,6 +36,7 @@ Tài liệu này quy định cấu trúc file, tiêu chuẩn kiểm tra (Validat
 | `quantity` | Có | Số (`> 0`) | `10` hoặc `2.5` | Số lượng sản phẩm bán ra. |
 | `unit_price` | Có | Số (`>= 0`) | `15000` | Giá bán thực tế trên một đơn vị sản phẩm tại thời điểm bán. |
 | `unit_cost` | Có | Số (`>= 0`) | `11000` | Giá vốn thực tế của sản phẩm tại thời điểm bán (để tính lợi nhuận gộp). |
+| `transaction_id` | Không | Chuỗi tối đa 100 ký tự | `DH-2026-0001` | Mã đơn hàng dùng để đếm số đơn; các dòng cùng đơn dùng chung mã. |
 
 ### 2.2. Dữ liệu mẫu (Sample Data)
 ```csv
@@ -43,6 +45,13 @@ SP001,2026-11-25,10,15000,11000
 SP002,2026-11-25,5,22000,17000
 SP001,2026-11-26,8,15000,11000
 SP003,2026-11-26,12,10000,7000
+```
+
+Header 6 cột có thể dùng khi nguồn dữ liệu cung cấp mã đơn:
+```csv
+product_code,sale_date,quantity,unit_price,unit_cost,transaction_id
+SP001,2026-11-25,10,15000,11000,DH-2026-0001
+SP002,2026-11-25,5,22000,17000,DH-2026-0001
 ```
 
 ### 2.3. Quy tắc kiểm tra (Validation Rules — SALES)

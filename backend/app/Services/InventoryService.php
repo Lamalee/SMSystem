@@ -23,7 +23,7 @@ class InventoryService
             ->where('branch_id', $branchId);
 
         if (! empty($filters['search'])) {
-            $search = '%' . trim($filters['search']) . '%';
+            $search = '%'.trim($filters['search']).'%';
             $query->where(function ($q) use ($search) {
                 $q->where('code', 'like', $search)
                     ->orWhereHas('product', function ($pq) use ($search) {
@@ -129,6 +129,7 @@ class InventoryService
             'data' => $mappedItems,
             'products' => $productsSummary,
             'categories' => Category::orderBy('name')->get(['id', 'name']),
+            'has_inventory' => Storage::where('branch_id', $branchId)->exists(),
             'current_page' => $items->currentPage(),
             'last_page' => $items->lastPage(),
             'per_page' => $items->perPage(),
@@ -172,7 +173,7 @@ class InventoryService
             return [
                 'id' => $s->id,
                 'branch_id' => $s->branch_id,
-                'branch_name' => $s->branch?->name ?? 'Chi nhánh #' . $s->branch_id,
+                'branch_name' => $s->branch?->name ?? 'Chi nhánh #'.$s->branch_id,
                 'code' => $s->code,
                 'import_date' => $impStr,
                 'expiry_date' => $expStr,
@@ -207,7 +208,7 @@ class InventoryService
             ],
             'scope' => [
                 'branch_id' => $branchId,
-                'branch_name' => $branchId ? (Branch::find($branchId)?->name ?? 'Chi nhánh') : ('Toàn chuỗi (' . $activeBranchesCount . ' chi nhánh)'),
+                'branch_name' => $branchId ? (Branch::find($branchId)?->name ?? 'Chi nhánh') : ('Toàn chuỗi ('.$activeBranchesCount.' chi nhánh)'),
                 'active_branches_count' => $activeBranchesCount,
             ],
             'summary' => [
@@ -228,7 +229,7 @@ class InventoryService
     {
         $today = date('Y-m-d');
         $branch = Branch::find($branchId);
-        $branchName = $branch?->name ?? ('Chi nhánh #' . $branchId);
+        $branchName = $branch?->name ?? ('Chi nhánh #'.$branchId);
         $branchAddress = $branch?->address ?? '';
 
         $storages = Storage::with(['product.category'])
@@ -335,7 +336,7 @@ class InventoryService
         $productsQuery = Product::with(['category'])->where('status', 'ACTIVE');
 
         if (! empty($filters['search'])) {
-            $search = '%' . trim($filters['search']) . '%';
+            $search = '%'.trim($filters['search']).'%';
             $productsQuery->where(function ($q) use ($search) {
                 $q->where('name', 'like', $search)
                     ->orWhere('code', 'like', $search);
@@ -399,6 +400,7 @@ class InventoryService
             'data' => $data,
             'branches' => $activeBranches,
             'categories' => Category::orderBy('name')->get(['id', 'name']),
+            'has_inventory' => Storage::exists(),
             'current_page' => $products->currentPage(),
             'last_page' => $products->lastPage(),
             'per_page' => $products->perPage(),
